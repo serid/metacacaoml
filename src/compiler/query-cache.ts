@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 
 import { createHash } from 'node:crypto'
-import { mapGet, type ObjectMap } from './util.ts'
+import { mapGet, write, type ObjectMap } from './util.ts'
 
 export type BinaryString = string
 export type Digest = BinaryString
@@ -34,6 +34,8 @@ export function digest(o: any): BinaryString {
 	// write()
 
 	return bufferToBinaryString(buf)
+	// consider xxHash since I don't need cryptographic resilience, merely
+	// very very good uniformity
 }
 
 // My Bun output for `require('crypto').getHashes().join(", ")`:
@@ -62,7 +64,10 @@ export class QueryCache {
 		let row = mapGet(this.cache, query)
 		let key = digest(args)
 		let value = row[key]
-		if (value !== undefined) return value
+		if (value !== undefined) {
+			write(`cache hit: ${key}`)
+			return value
+		}
 
 		return row[key] = f(this, ...args)
 	}
