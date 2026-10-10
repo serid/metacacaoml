@@ -174,7 +174,7 @@ private normalize(tyExpr: TypeExpr): any {
 
 	let d = this.qc.casAdd("item", tyExpr)
 	let nakedCtx = new ItemCtx(
-		this.compiler, this.root, null, Compiler.makeItemNetwork(), tyExpr, d)
+		this.compiler, this.root, Compiler.makeItemNetwork(), tyExpr, d)
 
 	//kinda hacky idk
 	nakedCtx.tyck.ctx = [...this.ctx]

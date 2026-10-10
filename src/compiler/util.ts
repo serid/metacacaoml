@@ -358,6 +358,10 @@ export function join(i: Iterable<string>, sep=", "): string {
 }
 */
 
+export function* flatMap<A, B>(i: Iterable<A>, f: (_: A) => Iterable<B>): Iterable<B> {
+	for (let x of i) yield* f(x)
+}
+
 export function mapInPlace(xs: any[], f: (_: any) => any): void {
 	for (let i of indices(xs))
 		xs[i] = f(xs[i])

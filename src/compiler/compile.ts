@@ -3,7 +3,7 @@ import { basename, join } from 'node:path'
 import { any, type ArrayMap, assert, chain, error, map, mapGet, mapInsert, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setSet, toString, unexpectedMatch, unSingleton, write } from './util.ts'
 
 import { toposort } from './algorithms.ts'
-import { ItemCodegen, RootCodegen } from './codegen.ts'
+import { ItemCodegen, rootCodegen } from './codegen.ts'
 import { Network } from './flow.ts'
 import { Huk, RootTyck } from './huk.ts'
 import { foldDirectory } from './node-util.ts'
@@ -55,12 +55,12 @@ export class ItemCtx {
 
 	constructor(
 		private compiler: Compiler,
-		private rootTyck: RootTyck, cg: RootCodegen | null,
+		private rootTyck: RootTyck,
 		public network: Network,
 		private item: Toplevel,
 		d: Digest) {
 		this.tyck = new Huk(compiler.qc, compiler, this, rootTyck, item, d)
-		this.cg = new ItemCodegen(compiler.qc, this, cg, rootTyck, item, d)
+		this.cg = new ItemCodegen(compiler.qc, this, rootTyck, item, d)
 	}
 
 	// jit compile and close the code with a _fixtures_ object
@@ -106,7 +106,6 @@ export class ItemCtx {
 export class Compiler {
 private logs: string[] = []
 private tyck: RootTyck = new RootTyck()
-private cg: RootCodegen = new RootCodegen()
 public qc: QueryCache
 private pathToFileDigest: ObjectMap<Digest> = Object.create(null)
 private pathToModuleFiles: ObjectMap<Digest[]> = Object.create(null)
@@ -239,7 +238,7 @@ compile(): string {
 		for (let item of items) {
 			let d = this.qc.casAdd("item", item)
 			let itemCtx = new ItemCtx(
-				this, this.tyck, this.cg, Compiler.makeItemNetwork(), item, d)
+				this, this.tyck, Compiler.makeItemNetwork(), item, d)
 			for (let symbol of getToplevelSymbols(this.qc, d))
 				mapInsert(this.symbolToItemId, symbol, this.itemCtxOfItemId.length)
 			this.itemCtxOfItemId.push(itemCtx)
@@ -255,17 +254,18 @@ compile(): string {
 		}
 
 		// Generate code for all
+		let cgss: ObjectMap<string>[] = []
 		let ctxEdges = (ctx: ItemCtx) =>
 			ctx.tyck.getSymbolicDependencies()
 				.map(symbol=>mapGet(this.symbolToItemId, symbol))
 		for (let itemCtx of toposort(this.itemCtxOfItemId, ctxEdges)) {
 			if (!itemCtx.tyck.tyck()) continue
-			this.cg.addToplevels(itemCtx.cg.codegen())
+			cgss.push(itemCtx.cg.codegen())
 		}
 
 		this.log(`normalizations count: ` + this.tyck.normalCounter)
 		this.log(`${digestAlgorithm} hashing time:`, digestTiming, `ms`)
-		return this.cg.getCode()
+		return rootCodegen(cgss)
 	} catch (e) {
 		if (!(e instanceof CompileError)) throw e
 		this.reportError(e)

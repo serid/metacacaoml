@@ -1,4 +1,4 @@
-import { any, assertDefined, join, last, mapInsert, nonExhaustiveMatch, setContains, unexpectedMatch, unSingleton, type ObjectMap } from './util.ts'
+import { any, assertDefined, flatMap, join, last, mapInsert, nonExhaustiveMatch, setContains, unexpectedMatch, unSingleton, type ObjectMap } from './util.ts'
 
 import { CompileError, getToplevelSymbol, ItemCtx } from './compile.ts'
 import { RootTyck } from './huk.ts'
@@ -24,7 +24,6 @@ private code: string[][] = [[]]
 constructor(
 	private qc: QueryCache,
 	private itemCtx: ItemCtx,
-	private root: RootCodegen | null, // toplevel codegen
 	private rootTyck: RootTyck, // toplevel tyck
 	private item: Toplevel,
 	private	d: Digest
@@ -223,20 +222,15 @@ codegen(): ObjectMap<string> {
 }
 }
 
-export class RootCodegen {
-	private code: string[] = [
+export function rootCodegen(cgss: ObjectMap<string>[]): string {
+	let code: string[] = [
 		`"use strict";\n`,
 		`const _fixtures_ = Object.create(null)\n`
 	]
 
-	addToplevels(cgs: ObjectMap<string>): void {
-		let toplevels = Object.entries(cgs).flatMap(
-			([symbol, code]) => ["_fixtures_.", symbol, " = ", code, "\n"])
-		this.code.push(...toplevels)
-	}
-
-	getCode(): string {
-		this.code.push(`_fixtures_.main().next()`)
-		return this.code.join("")
-	}
+	let toplevels = flatMap(flatMap(cgss, cgs => Object.entries(cgs)),
+		([symbol, code]) => ["_fixtures_.", symbol, " = ", code, "\n"])
+	code.push(...toplevels)
+	code.push(`_fixtures_.main().next()`)
+	return code.join("")
 }
