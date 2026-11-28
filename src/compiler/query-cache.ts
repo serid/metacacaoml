@@ -23,6 +23,10 @@ export function binaryStringToBase64(bs: BinaryString): string {
 	return binaryStringToBuffer(bs).toString("base64")
 }
 
+export function binaryStringToSummary(bs: BinaryString): string {
+	return binaryStringToBase64(bs).substring(0, 4) + "..."
+}
+
 // A digest is a hash used as a compressed representation of data, suitable for
 // equality testing.
 // The equality test achieved by comparing digests is probalistic -- if two data instances are equal, they will certainly have equal digests. However when digests compare equal, original data might turn out to be different with a vanishingly small probability.
@@ -139,7 +143,7 @@ export class QueryCache {
 		let key = d
 		let value = row[key]
 		if (value !== undefined) {
-			write(`cache hit: ${query} ${key}`)
+			write(`cache hit: ${query} ${binaryStringToSummary(key)}`)
 			return value
 		}
 
