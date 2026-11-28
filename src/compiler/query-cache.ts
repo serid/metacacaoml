@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 
 import objectHash from './vendor/object-hash/object-hash.js'
 
-import { error, mapGet, mapInsertIfNotPresentP, setSet, todo, view, write, type ObjectMap, type ObjectSet } from './util.ts'
+import { mapGet, mapInsertIfNotPresentP, todo, write, type ObjectMap } from './util.ts'
 
 export type BinaryString = string
 export type Digest = BinaryString
@@ -55,18 +55,22 @@ export function digestSlow(o: any): BinaryString {
 	// very very good uniformity
 }
 
+// Value is serialized with JSON.stringify() to obtain a byte sequence to hash.
+// As a consequence `digest({a:1,b:2}) !== digest({b:2,a:1})` and
+// `digest([undefined]) === digest([null])`.
 export function digest(o: any): BinaryString {
 	let time = performance.now()
 
 	let repr = JSON.stringify(o)
 	let buf = createHash(digestAlgorithm).update(repr).digest()
+	let bs = bufferToBinaryString(buf)
 
 	digestTiming += performance.now() - time
 
 	// write(repr)
 	// write()
 
-	return bufferToBinaryString(buf)
+	return bs
 }
 
 // My Bun output for `require('crypto').getHashes().join(", ")`:
@@ -76,41 +80,60 @@ export function digest(o: any): BinaryString {
 // Digests have high entropy, so it is admissible to combine them by XORing.
 // This might even cryptographically safe if the attacker only controls data
 // before digestion and not the immediate digests put into XOR.
-export function combineDigests(digests: Digest[]): Digest {
-	if (digests.length === 0) error("expected at least 1 element")
-	if (digests.length === 1) return digests[0]
+export function combineDigests(_digests: Digest[]): Digest {
+	// XOR is order-insensitive and also produces 0 when two identical Digests are provided. No good.
+	todo()
 
-	// Copy `digestLength` bytes of 0th element, then XOR remaining elements
-	// against the accumulator.
-	let buf = Buffer.allocUnsafe(digestLength)
-	binaryStringToBuffer(digests[0]).copy(buf, 0, digestLength)
-	for (let x of view(digests, 1)) {
-		let xb = binaryStringToBuffer(x)
-		for (let i = 0; i < digestLength; ++i)
-			buf[i] ^= xb[i]
-	}
+	// if (digests.length === 0) error("expected at least 1 element")
+	// if (digests.length === 1) return digests[0]
 
-	return bufferToBinaryString(buf)
+	// // Copy `digestLength` bytes of 0th element, then XOR remaining elements
+	// // against the accumulator.
+	// let buf = Buffer.allocUnsafe(digestLength)
+	// binaryStringToBuffer(digests[0]).copy(buf, 0, digestLength)
+	// for (let x of view(digests, 1)) {
+	// 	let xb = binaryStringToBuffer(x)
+	// 	for (let i = 0; i < digestLength; ++i)
+	// 		buf[i] ^= xb[i]
+	// }
+
+	// return bufferToBinaryString(buf)
 }
 
-// Essentially a memoization cache for pure functions. Deviates from usual
-// memoization in that instead of storing a complete copy of a previous
-// argument list, it stores a long digest and uses it as a proxy when comparing
-// cache keys against argument lists in new invocations.
-// Different argument lists may have the same digest, meaning the comparison is
-// probabilistic, but above 128 bits the chance is vanishingly small.
+// Query names and CAS types are pre-declared in constructor parameter.
+// todo: persist cache and cas to disk. Requires including compiler code into Digest
+// todo: CAS gc
 export class QueryCache {
+	// Essentially a memoization cache for pure functions. Deviates from usual
+	// memoization in that instead of storing a complete copy of a previous
+	// argument list, it stores a long digest and uses it as a proxy when
+	// comparing cache keys against argument lists in new invocations.
+	// Different argument lists may have the same digest, meaning the comparison
+	// is probabilistic, but above 128 bits the chance is vanishingly small. Does
+	// not consider resistance to cryptographic attacks.
+	//
+	// Return values of `getOrCompute*` methods are shared between invocations
+	// and shall not be mutated.
+	// Does not protect against a reentrant call with same args as an already
+	// active call.
+	// todo: cache exceptions
+	// First key is queryName, second key is args Digest.
 	private cache: ObjectMap<ObjectMap<any>> = Object.create(null)
 
 	// Content-addressed storage. First key is some label, then Digest.
 	// Use this to get a pure reference to some bulky data you don't want to hash
 	// every time it's used as a query argument. Also acts as a "hash cons".
-	// CAS and `cache` are ocasionally garbage-collected. GC treats as live any
-	// digest in `gcRoots`, but also scans found live objects in CAS and `cache`
-	// for Digest strings, they are also counted live and are scanned further
-	// transitively.
 	private cas: ObjectMap<ObjectMap<any>> = Object.create(null)
-	private gcRoots: ObjectSet = Object.create(null) // key is Digest
+
+	// `cache` does not assume a particular invalidation strategy. Any entry can
+	// be removed -- when user makes a query with args, the pure query function
+	// will rerun and reproduce the deleted value and store it in cache.
+	//
+	// The following paragraph is aspirational in intent and unimplemented.
+	// CAS is garbage-collected. GC takes as roots all values in `cache`. For
+	// each live value in `cache` or `cas`, it deeply scans its elements or
+	// attributes for CAS digests and adds them to live list for transitive
+	// scanning.
 
 	constructor(
 		queryNames: string[],
@@ -159,8 +182,6 @@ export class QueryCache {
 		// old and new value like hash cons does.
 		mapInsertIfNotPresentP(mapGet(this.cas, type), d, () => {
 			// console.log(`Adding to (${type}) CAS:`, JSON.stringify(o))
-			// Add gc root
-			setSet(this.gcRoots, d)
 			return o
 		})
 		return d
