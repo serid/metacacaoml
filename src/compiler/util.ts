@@ -122,21 +122,20 @@ export function mapNew<A>(props?: object): ObjectMap<A> {
 export function mapInsert<A>(
 		o: ObjectMap<A>, key: string | number, value: A): void {
 	assert(["string","number"].includes(typeof key))
-	assert(o[key] === undefined, "key already present: "+key)
+	assert(!Object.hasOwn(o, key), "key already present: "+key)
 	o[key] = value
 }
 
 export function mapInsertIfNotPresent<A>(
 		o: ObjectMap<A>, key: string | number, value: A): void {
 	assert(["string","number"].includes(typeof key))
-	if (o[key] === undefined) o[key] = value
+	if (!Object.hasOwn(o, key)) o[key] = value
 }
 
 export function mapInsertIfNotPresentP<A>(
 		o: ObjectMap<A>, key: string | number, producer: () => A): A {
 	assert(["string","number"].includes(typeof key))
-	let value = o[key]
-	if (value !== undefined) return value
+	if (Object.hasOwn(o, key)) return o[key]
 	return o[key] = producer()
 }
 
@@ -146,13 +145,12 @@ export function mapSet<A>(o: ObjectMap<A>, key: string | number, value: A): void
 }
 
 export function mapGet<A>(o: ObjectMap<A>, key: string | number): A {
-	let value = o[key]
-	assert(value !== undefined, "key not present: "+key)
-	return value
+	assert(Object.hasOwn(o, key), "key not present: "+key)
+	return o[key]
 }
 
 export function mapRemove<A>(o: ObjectMap<A>, key: string | number): void {
-	assert(o[key] !== undefined, "key not present: "+key)
+	assert(Object.hasOwn(o, key), "key not present: "+key)
 	delete o[key]
 }
 
@@ -189,7 +187,7 @@ export function setSet(o: ObjectSet, key: string | number): void {
 }
 
 export function setContains(o: ObjectSet, key: string): boolean {
-	return o[key] !== undefined
+	return Object.hasOwn(o, key)
 }
 
 export enum Dexterity {	Left, Right }

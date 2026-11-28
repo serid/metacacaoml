@@ -141,13 +141,12 @@ export class QueryCache {
 		// write(`> ${query}(${join(args)})`)
 		let row = mapGet(this.cache, query)
 		let key = d
-		let value = row[key]
-		if (value !== undefined) {
-			write(`cache hit: ${query} ${binaryStringToSummary(key)}`)
-			return value
-		}
+		if (!Object.hasOwn(row, key))
+			return row[key] = f(this, ...args)
 
-		return row[key] = f(this, ...args)
+		let value = row[key]
+		write(`cache hit: ${query} ${binaryStringToSummary(key)}`)
+		return value
 	}
 
 	casAdd(type: string, o: any, label?: string): Digest {
