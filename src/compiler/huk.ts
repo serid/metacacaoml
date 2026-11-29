@@ -1,4 +1,4 @@
-import { any, assert, assertDefined, assertEq, assertL, Dexterity, error, every, exceptionCauses, filter, findUniqueIndex, first, flipHands, GeneratorFunction, join, LateInit, map, mapFilterMapProjection, mapGet, mapInsert, mapRemove, nextLast, nonExhaustiveMatch, prettyPrint, range, unexpectedMatch, view, write, zip, type ObjectMap } from './util.ts'
+import { any, assert, assertDefined, assertEq, assertL, Dexterity, error, every, exceptionCauses, filter, findUniqueIndex, first, flipHands, GeneratorFunction, join, map, mapGet, mapInsert, mapRemove, nextLast, nonExhaustiveMatch, prettyPrint, range, unexpectedMatch, view, write, zip, type ObjectMap } from './util.ts'
 
 import { CompileError, Compiler, getToplevelSymbol, getToplevelSymbols, ItemCtx } from './compile.ts'
 import type { Digest, QueryCache } from './query-cache.ts'
@@ -689,16 +689,17 @@ private tyck_(resolve: (_: boolean) => void): boolean {
 			gs: item.gs,
 			ty: item.gs.length===0
 			? useType
-			: {tag:"arrow", domain:item.gs.map(_=>useType), codomain:useType},
+			: {tag:"arrow", domain:item.gs.map(_=>useType), codomain:useType}
+		})
+		mapInsert(this.root.fixtures, symbol,
 			// todo: use codegen to get the value.. except axioms are not present
 			// at runtime and are thus not codegened (?)
-			value: new LateInit(item.gs.length===0
+			item.gs.length===0
 			? {tag:"cons", fullName:symbol, args:[]}
 			: function*(...xs: any[]): Iterable<never> {
 				return {tag:"cons", fullName:symbol, args:xs}
-			})
-		})
-
+			}
+		)
 
 		return false
 	}
@@ -709,15 +710,17 @@ private tyck_(resolve: (_: boolean) => void): boolean {
 			gs: item.gs,
 			ty: item.gs.length===0
 			? useType
-			: {tag:"arrow", domain:item.gs.map(_=>useType), codomain:useType},
+			: {tag:"arrow", domain:item.gs.map(_=>useType), codomain:useType}
+		})
+		mapInsert(this.root.fixtures, symbol,
 			// todo: use codegen to get the value.. except types are not present
 			// at runtime and are thus not codegened (?)
-			value: new LateInit(item.gs.length===0
+			item.gs.length===0
 			? {tag:"cons", fullName:symbol, args:[]}
 			: function*(...xs: any[]): Iterable<never> {
 				return {tag:"cons", fullName:symbol, args:xs}
-			})
-		})
+			}
+		)
 
 		// add generics to ctx
 		for (let name of item.gs)
@@ -733,18 +736,21 @@ private tyck_(resolve: (_: boolean) => void): boolean {
 			fullName:symbol,
 			args:item.gs.map(mkUse)
 		}
-		for (let c of normalConss)
-			mapInsert(this.root.globals, symbol+"ᐅ"+c.name, {
+		for (let c of normalConss) {
+			let name = symbol+"ᐅ"+c.name
+			mapInsert(this.root.globals, name, {
 				gs: item.gs,
-				ty: {tag: "arrow", domain: c.fields, codomain: self},
-
+				ty: {tag: "arrow", domain: c.fields, codomain: self}
+			})
+			mapInsert(this.root.fixtures, name,
 				// avoid codegen for constructors
-				value: new LateInit(function*(...args: any[]): Iterable<never> {
+				function*(...args: any[]): Iterable<never> {
 					let entries = args.map((arg,i)=>["_"+i,arg])
 					entries.push(["tag", Symbol.for(c.name)])
 					return Object.fromEntries(entries)
-				})
-			})
+				}
+			)
+		}
 		let ret = Huk.invent("R", item.gs)
 		let domain = [self].concat(normalConss.map((c: Constructor)=>({tag: "arrow",
 			domain: c.fields,
@@ -753,8 +759,7 @@ private tyck_(resolve: (_: boolean) => void): boolean {
 		))
 		mapInsert(this.root.globals, symbol+"ᐅelim", {
 			gs: item.gs.concat([ret]),
-			ty: {tag: "arrow", domain, codomain: mkUse(ret)},
-			value: new LateInit()
+			ty: {tag: "arrow", domain, codomain: mkUse(ret)}
 		})
 		break
 	}
@@ -764,8 +769,7 @@ private tyck_(resolve: (_: boolean) => void): boolean {
 		this.check(ty)
 		mapInsert(this.root.globals, symbol, {
 			gs: [],
-			ty,
-			value: new LateInit()
+			ty
 		})
 		break
 	}
@@ -789,7 +793,6 @@ private tyck_(resolve: (_: boolean) => void): boolean {
 		mapInsert(this.root.globals, symbol, {
 			gs: item.gs,
 			ty: {tag: "arrow", domain, codomain},
-			value: new LateInit()
 		})
 		// Resolve early to allow recursive functions to tyck
 		resolve(true)
@@ -843,13 +846,8 @@ tyck(): boolean {
 export class RootTyck {
 	// A fixture is a value or a function present at compilation time. C++ calls this constexpr and in Zig it's comptime
 	// types and fixture values of global declarations
-	globals: ObjectMap<{gs: string[], ty: Type, value: LateInit<any>}> =
-		Object.create(null)
-	fixtures: ObjectMap<any> = mapFilterMapProjection(this.globals,
-		(_symbol, entry) => {
-			if (entry.value === null || !entry.value.isSet()) return null
-			return entry.value.get()
-		})
+	globals: ObjectMap<{gs: string[], ty: Type}> = Object.create(null)
+	fixtures: ObjectMap<any> = Object.create(null)
 	normalCounter: number = 0
 }
 
