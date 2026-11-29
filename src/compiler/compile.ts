@@ -1,6 +1,6 @@
 import { basename, join } from 'node:path'
 
-import { any, type ArrayMap, assert, chain, error, map, mapGet, mapInsert, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setSet, toString, unexpectedMatch, unSingleton, write } from './util.ts'
+import { any, type ArrayMap, assert, chain, error, map, mapGet, mapInsert, mapSet, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setSet, toString, unexpectedMatch, unSingleton, write } from './util.ts'
 
 import { toposort } from './algorithms.ts'
 import { ItemCodegen, rootCodegen } from './codegen.ts'
@@ -64,7 +64,7 @@ export class ItemCtx {
 	}
 
 	// jit compile and close the code with a _fixtures_ object
-	private jitCompile(code: string): Function {
+	private jitCompile(code: string): any {
 		try {
 		code = `"use strict";\nreturn ` + code
 		return new Function("_fixtures_", code)(this.rootTyck.fixtures)
@@ -91,9 +91,7 @@ export class ItemCtx {
 
 		let cgs = this.cg.codegen()
 		for (let cgSymbol in cgs)
-			mapGet(this.rootTyck.globals, cgSymbol).value.setIfUnsetThen(
-				()=>this.jitCompile(cgs[cgSymbol])
-			)
+			mapSet(this.rootTyck.fixtures, cgSymbol, this.jitCompile(cgs[cgSymbol]))
 		return null
 	}
 
