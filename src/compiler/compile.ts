@@ -1,9 +1,9 @@
 import { basename, join } from 'node:path'
 
-import { any, type ArrayMap, assert, chain, error, map, mapGet, mapInsert, mapSet, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setSet, toString, unexpectedMatch, unSingleton, write } from './util.ts'
+import { any, type ArrayMap, assert, chain, error, map, mapGet, mapInsert, mapSet, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setProjectFromMap, setSet, toString, unexpectedMatch, unSingleton, write } from './util.ts'
 
 import { toposort } from './algorithms.ts'
-import { ItemCodegen, rootCodegen } from './codegen.ts'
+import { codegen, rootCodegen } from './codegen.ts'
 import { Network } from './flow.ts'
 import { Huk, RootTyck } from './huk.ts'
 import { foldDirectory } from './node-util.ts'
@@ -51,16 +51,14 @@ export class ItemCtx {
 	// reference to item itself is additionally stored in each component
 	// because pointer jumping
 	tyck: Huk
-	cg: ItemCodegen
 
 	constructor(
 		private compiler: Compiler,
 		private rootTyck: RootTyck,
 		public network: Network,
 		private item: Toplevel,
-		d: Digest) {
+		public d: Digest) {
 		this.tyck = new Huk(compiler.qc, compiler, this, rootTyck, item, d)
-		this.cg = new ItemCodegen(compiler.qc, this, rootTyck, item, d)
 	}
 
 	// jit compile and close the code with a _fixtures_ object
@@ -89,7 +87,9 @@ export class ItemCtx {
 		resolve(null)
 		this.ensureFixtureDependencies()
 
-		let cgs = this.cg.codegen()
+		let cgs = codegen(this.compiler.qc,
+			setProjectFromMap(this.rootTyck.globals), this.tyck.methodSymbolAt,
+			this.d)
 		for (let cgSymbol in cgs)
 			mapSet(this.rootTyck.fixtures, cgSymbol, this.jitCompile(cgs[cgSymbol]))
 		return null
@@ -145,6 +145,7 @@ constructor(
 				"assert-infix-import-acyclicity",
 				"get-toplevel-symbols",
 				"get-module-exported-symbols",
+				// "codegen",
 			],
 			[
 				"file",
@@ -161,8 +162,6 @@ constructor(
 
 static makeItemNetwork(): Network {
 	return new Network([
-		"toplevel-symbols",
-		"codegen-item",
 		"tyck-item",
 		"add-fixtures",
 	])
@@ -258,7 +257,11 @@ compile(): string {
 				.map(symbol=>mapGet(this.symbolToItemId, symbol))
 		for (let itemCtx of toposort(this.itemCtxOfItemId, ctxEdges)) {
 			if (!itemCtx.tyck.tyck()) continue
-			cgss.push(itemCtx.cg.codegen())
+
+			let cgs = codegen(this.qc,
+				setProjectFromMap(this.tyck.globals), itemCtx.tyck.methodSymbolAt,
+				itemCtx.d)
+			cgss.push(cgs)
 		}
 
 		this.log(`normalizations count: ` + this.tyck.normalCounter)
