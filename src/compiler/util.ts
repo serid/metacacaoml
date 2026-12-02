@@ -190,6 +190,10 @@ export function setContains(o: ObjectSet, key: string): boolean {
 	return Object.hasOwn(o, key)
 }
 
+export function setProjectFromMap<A>(o: ObjectMap<A>): ObjectSet {
+	return o
+}
+
 export enum Dexterity {	Left, Right }
 export function flipHands(dex: Dexterity): Dexterity {
 	return dex === Dexterity.Left ? Dexterity.Right : Dexterity.Left

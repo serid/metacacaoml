@@ -1,5 +1,6 @@
-import { any, assert, assertDefined, assertEq, assertL, Dexterity, error, every, exceptionCauses, filter, findUniqueIndex, first, flipHands, GeneratorFunction, join, map, mapGet, mapInsert, mapRemove, nextLast, nonExhaustiveMatch, prettyPrint, range, unexpectedMatch, view, write, zip, type ObjectMap } from './util.ts'
+import { any, assert, assertDefined, assertEq, assertL, Dexterity, error, every, exceptionCauses, filter, findUniqueIndex, first, flipHands, GeneratorFunction, join, map, mapInsert, mapRemove, nextLast, nonExhaustiveMatch, prettyPrint, range, setProjectFromMap, unexpectedMatch, view, write, zip, type ObjectMap } from './util.ts'
 
+import { codegen } from './codegen.ts'
 import { CompileError, Compiler, getToplevelSymbol, getToplevelSymbols, ItemCtx } from './compile.ts'
 import type { Digest, QueryCache } from './query-cache.ts'
 import { InstrTag, mkSpan, showExpr, ToplevelTag, type Constructor, type Instr, type Span, type Toplevel, type TypeExpr } from './syntax.ts'
@@ -64,7 +65,7 @@ private depth: number = 0
 private log: string[] = []
 
 // Codegen will be querying the methodname
-private methodSymbolAt: ObjectMap<string> = Object.create(null)
+methodSymbolAt: ObjectMap<string> = Object.create(null)
 
 // This item depends on these meml symbols to run
 private symbolicDependencies: string[] = []
@@ -147,10 +148,6 @@ private addTyping(s: string): void {
 	this.pushCtx()
 }
 
-getMethodSymbolAt(insLocation: number): string {
-	return mapGet(this.methodSymbolAt, insLocation)
-}
-
 getSymbolicDependencies(): string[] {
 	return this.symbolicDependencies
 }
@@ -180,7 +177,8 @@ private normalize(tyExpr: TypeExpr): any {
 	nakedCtx.tyck.ctx = [...this.ctx]
 
 	nakedCtx.ensureFixtureDependencies()
-	let cgs = nakedCtx.cg.codegen()
+	let cgs = codegen(this.qc, setProjectFromMap(this.root.globals),
+		nakedCtx.tyck.methodSymbolAt, d)
 	assertEq(Object.keys(cgs), ["_"])
 	let obj = `  "use strict";\n` + cgs._
 	// write(`Normalization №${this.root.normalCounter} Obj:\n${cgs._}\n`)

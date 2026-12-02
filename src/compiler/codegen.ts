@@ -1,7 +1,6 @@
-import { any, assertDefined, flatMap, join, last, mapInsert, nonExhaustiveMatch, setContains, unexpectedMatch, unSingleton, type ObjectMap } from './util.ts'
+import { any, assertDefined, flatMap, join, last, mapGet, mapInsert, nonExhaustiveMatch, setContains, unexpectedMatch, unSingleton, type ObjectMap, type ObjectSet } from './util.ts'
 
-import { CompileError, getToplevelSymbol, ItemCtx } from './compile.ts'
-import { RootTyck } from './huk.ts'
+import { CompileError, getToplevelSymbol } from './compile.ts'
 import type { Digest, QueryCache } from './query-cache.ts'
 import { InstrTag, mkSpan, ToplevelTag, type Instr, type Toplevel } from './syntax.ts'
 
@@ -23,8 +22,8 @@ private code: string[][] = [[]]
 
 constructor(
 	private qc: QueryCache,
-	private itemCtx: ItemCtx,
-	private rootTyck: RootTyck, // toplevel tyck
+	private globalSymbols: ObjectSet,
+	private insLocationToMethodName: ObjectMap<string>,
 	private item: Toplevel,
 	private	d: Digest
 ) {}
@@ -86,7 +85,7 @@ private _expr(): string {
 		return `${ins.data}`
 	case InstrTag.use: {
 		let name = ins.name
-		return setContains(this.rootTyck.globals, name) ?
+		return setContains(this.globalSymbols, name) ?
 			"_fixtures_."+name : name
 	}
 	case InstrTag.array: {
@@ -105,7 +104,7 @@ private _expr(): string {
 
 		// For methods, fetch full name produced by tyck, otherwise the fun is first expression
 		let fun = ins.metName !== null ?
-			"_fixtures_."+this.itemCtx.tyck.getMethodSymbolAt(insLocation) :
+			"_fixtures_."+mapGet(this.insLocationToMethodName, insLocation) :
 			ixs.shift()
 
 		let genIx = this.emitSsa(`${fun}(${ixs.join(", ")});\n`)
@@ -152,9 +151,8 @@ private expr(): string {
 }
 
 // list of key-value pairs to add to the global object
-private codegen_(): ObjectMap<string> {
+codegen(): ObjectMap<string> {
 	try {
-	this.itemCtx.tyck.tyck()
 	let item = this.item
 	let toplevels: ObjectMap<string> = Object.create(null)
 
@@ -215,11 +213,22 @@ private codegen_(): ObjectMap<string> {
 		throw new CompileError(this.item.span, undefined, undefined, { cause: e })
 	}
 }
-
-codegen(): ObjectMap<string> {
-	return this.itemCtx.network.memoize(
-		"codegen-item", [], this.codegen_.bind(this))
 }
+
+function codegen0(qc: QueryCache, globalSymbols: ObjectSet,
+		insLocationToMethodName: ObjectMap<string>, item: Digest
+	): ObjectMap<string> {
+	return new ItemCodegen(qc, globalSymbols, insLocationToMethodName, qc.casGet("item", item), item).codegen()
+}
+
+// todo: review if these parameters need to be replaced with something more
+// concise
+export function codegen(qc: QueryCache, globalSymbols: ObjectSet,
+		insLocationToMethodName: ObjectMap<string>, item: Digest
+	): ObjectMap<string> {
+	// Nobody ever codegens an item twice, don't cache it
+	return codegen0(qc, globalSymbols, insLocationToMethodName, item)
+	// return qc.getOrCompute("codegen", [globalSymbols, insLocationToMethodName, item], codegen0)
 }
 
 export function rootCodegen(cgss: ObjectMap<string>[]): string {
