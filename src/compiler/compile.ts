@@ -1,11 +1,11 @@
 import { basename, join } from 'node:path'
 
-import { any, type ArrayMap, assert, chain, error, map, mapGet, mapInsert, mapSet, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setProjectFromMap, setSet, toString, unexpectedMatch, unSingleton, write } from './util.ts'
+import { any, type ArrayMap, assert, assertDefined, chain, error, map, mapGet, mapInsert, mapSet, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setProjectFromMap, setSet, toString, unexpectedMatch, unSingleton, write } from './util.ts'
 
 import { toposort } from './algorithms.ts'
 import { codegen, rootCodegen } from './codegen.ts'
 import { Network } from './flow.ts'
-import { Huk, RootTyck } from './huk.ts'
+import { Huk, RootTyck, type TyckResult } from './huk.ts'
 import { foldDirectory } from './node-util.ts'
 import { type Digest, digestAlgorithm, digestTiming, getFile, QueryCache } from './query-cache.ts'
 import { InstrTag, parse, type Span, type Toplevel, ToplevelTag } from './syntax.ts'
@@ -74,10 +74,11 @@ export class ItemCtx {
 	}
 
 	// only used for fixture dependencies
-	ensureFixtureDependencies(): void {
-		this.tyck.tyck()
-		for (let symbol of this.tyck.getSymbolicDependencies())
+	ensureFixtureDependencies(): TyckResult {
+		let tyckResult = this.tyck.tyck()
+		for (let symbol of tyckResult.symbolicDependencies)
 			this.compiler.itemCtxOfSymbol(symbol).addFixtures()
+		return tyckResult
 	}
 
 	addFixtures_(resolve: (_: null) => void): null {
@@ -85,10 +86,10 @@ export class ItemCtx {
 		// note: if it were to resolve with undefined,
 		// the network would recompute indefinetely, so we use a null singleton
 		resolve(null)
-		this.ensureFixtureDependencies()
+		let tyckResult = this.ensureFixtureDependencies()
 
 		let cgs = codegen(this.compiler.qc,
-			setProjectFromMap(this.rootTyck.globals), this.tyck.methodSymbolAt,
+			setProjectFromMap(this.rootTyck.globals), tyckResult.methodSymbolAt,
 			this.d)
 		for (let cgSymbol in cgs)
 			mapSet(this.rootTyck.fixtures, cgSymbol, this.jitCompile(cgs[cgSymbol]))
@@ -246,20 +247,24 @@ compile(): string {
 		getModuleExportedSymbols(this.qc, this.src.rootMod.path, files.map(x=>x[1]), this.packageNameToPath, this.pathToFileDigest)
 
 		// Typecheck all
+		// Map keyed with identity is fine here, this code will be gone when
+		// `ItemCtx` class is eradicated
+		let tyckResults = new Map<ItemCtx, TyckResult>()
 		for (let itemCtx of this.itemCtxOfItemId) {
-			itemCtx.tyck.tyck()
+			tyckResults.set(itemCtx, itemCtx.tyck.tyck())
 		}
 
 		// Generate code for all
 		let cgss: ObjectMap<string>[] = []
 		let ctxEdges = (ctx: ItemCtx) =>
-			ctx.tyck.getSymbolicDependencies()
+			assertDefined(tyckResults.get(ctx)).symbolicDependencies
 				.map(symbol=>mapGet(this.symbolToItemId, symbol))
 		for (let itemCtx of toposort(this.itemCtxOfItemId, ctxEdges)) {
-			if (!itemCtx.tyck.tyck()) continue
+			let tyckResult = assertDefined(tyckResults.get(itemCtx))
+			if (!tyckResult.success) continue
 
 			let cgs = codegen(this.qc,
-				setProjectFromMap(this.tyck.globals), itemCtx.tyck.methodSymbolAt,
+				setProjectFromMap(this.tyck.globals), tyckResult.methodSymbolAt,
 				itemCtx.d)
 			cgss.push(cgs)
 		}

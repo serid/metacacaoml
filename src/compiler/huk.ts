@@ -23,6 +23,12 @@ type CtxItem =
 	| { tag: "esolve", name: string, solution: Type }
 	| { tag: "mark", id: number }
 
+export type TyckResult = {
+	success: boolean,
+	methodSymbolAt: ObjectMap<string>,
+	symbolicDependencies: string[],
+}
+
 function showType(ty: Type): string {
 	if (ty===undefined||ty===null) return String(ty)
 	switch (ty.tag) {
@@ -65,7 +71,7 @@ private depth: number = 0
 private log: string[] = []
 
 // Codegen will be querying the methodname
-methodSymbolAt: ObjectMap<string> = Object.create(null)
+private methodSymbolAt: ObjectMap<string> = Object.create(null)
 
 // This item depends on these meml symbols to run
 private symbolicDependencies: string[] = []
@@ -148,10 +154,6 @@ private addTyping(s: string): void {
 	this.pushCtx()
 }
 
-getSymbolicDependencies(): string[] {
-	return this.symbolicDependencies
-}
-
 // normalization by jit compilation
 private normalize(tyExpr: TypeExpr): any {
 	try {
@@ -176,9 +178,9 @@ private normalize(tyExpr: TypeExpr): any {
 	//kinda hacky idk
 	nakedCtx.tyck.ctx = [...this.ctx]
 
-	nakedCtx.ensureFixtureDependencies()
+	let tyckResult = nakedCtx.ensureFixtureDependencies()
 	let cgs = codegen(this.qc, setProjectFromMap(this.root.globals),
-		nakedCtx.tyck.methodSymbolAt, d)
+		tyckResult.methodSymbolAt, d)
 	assertEq(Object.keys(cgs), ["_"])
 	let obj = `  "use strict";\n` + cgs._
 	// write(`Normalization №${this.root.normalCounter} Obj:\n${cgs._}\n`)
@@ -677,7 +679,7 @@ private check(ty: Type): void {
 // false when typechecking expectedly @Fails
 // true when typechecking succeeds
 // exception upon type error and no @Fails annotations are present
-private tyck_(resolve: (_: boolean) => void): boolean {
+private tyck_(resolve: () => void): boolean {
 	try {
 	let item = this.item
 	switch (item.tag) {
@@ -793,7 +795,7 @@ private tyck_(resolve: (_: boolean) => void): boolean {
 			ty: {tag: "arrow", domain, codomain},
 		})
 		// Resolve early to allow recursive functions to tyck
-		resolve(true)
+		resolve()
 
 		if (item.annots.length === 0)
 			this.check(codomain)
@@ -835,9 +837,17 @@ private tyck_(resolve: (_: boolean) => void): boolean {
 	}
 }
 
-tyck(): boolean {
-	return this.itemCtx.network.memoizeWithResolver("tyck-item", [],
-		this.tyck_.bind(this))
+tyck(): TyckResult {
+	return this.itemCtx.network.memoizeWithResolver<TyckResult>(
+		"tyck-item", [], resolve => {
+			let result: TyckResult = {
+				success: true,
+				methodSymbolAt: this.methodSymbolAt,
+				symbolicDependencies: this.symbolicDependencies,
+			}
+			result.success = this.tyck_(() => resolve(result))
+			return result
+		})
 }
 }
 
