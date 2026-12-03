@@ -10,6 +10,4 @@ fd --unrestricted --ignore-vcs --type file \
 	--exclude node_modules/ \
 	--exclude npins/ \
 	--exclude package-lock.json \
-	--exec sed -i -E 's/\s$//g; :A; s/^(\t*)(  )/\1\t/; tA'
-
-tsgo
+	--exec bash --norc format-file.sh {}
