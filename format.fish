@@ -12,6 +12,4 @@ fd --unrestricted --ignore-vcs --type file \
 	--exclude npins/ \
 	--exclude package-lock.json \
 	# --exclude src/compiler/vendor/ \
-	--exec sed -i -E 's/\s$//g; :A; s/^(\t*)(  )/\1\t/; tA'
-
-tsgo
+	--exec bash --norc format1.sh {}

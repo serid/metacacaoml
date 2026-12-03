@@ -2,7 +2,7 @@
 	"scripts": {
 		"main": "bun src/compiler/main.ts",
 		"test": "bun src/compiler/tes.ts",
-		"check": "fish check.fish",
+		"check": "fish check.fish; tsgo",
 		"lint": "deno lint"
 	},
 
