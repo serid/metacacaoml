@@ -29,6 +29,8 @@ export type TyckResult = {
 	symbolicDependencies: string[],
 }
 
+export let normalizationCount: number = 0
+
 function showType(ty: Type): string {
 	if (ty===undefined||ty===null) return String(ty)
 	switch (ty.tag) {
@@ -159,7 +161,8 @@ private normalize(tyExpr: TypeExpr): any {
 	try {
 	assertEq(tyExpr.tag, ToplevelTag.typeexpr)
 
-	this.root.normalCounter++
+	normalizationCount++
+
 	// prepare environment (it will be passed in params)
 	let env = Object.create(null)
 	env._fixtures_ = this.root.fixtures
@@ -183,7 +186,7 @@ private normalize(tyExpr: TypeExpr): any {
 		tyckResult.methodSymbolAt, d)
 	assertEq(Object.keys(cgs), ["_"])
 	let obj = `  "use strict";\n` + cgs._
-	// write(`Normalization №${this.root.normalCounter} Obj:\n${cgs._}\n`)
+	// write(`Normalization №${normalizationCount} Obj:\n${cgs._}\n`)
 
 	try {
 		let g = new GeneratorFunction(...paramNames, obj)(...args)
@@ -856,7 +859,6 @@ export class RootTyck {
 	// types and fixture values of global declarations
 	globals: ObjectMap<{gs: string[], ty: Type}> = Object.create(null)
 	fixtures: ObjectMap<any> = Object.create(null)
-	normalCounter: number = 0
 }
 
 // export function getCertainDependencies0(qc: QueryCache, toplevel: Toplevel

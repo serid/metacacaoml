@@ -8,5 +8,7 @@
 
 	"dependencies": {
 		"@types/node": "^25.6.0"
-	}
+	},
+
+	"type": "module"
 }

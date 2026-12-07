@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 
-import { mapGet, mapInsertIfNotPresentP, todo, write, type ObjectMap } from './util.ts'
+import { mapGet, mapInsertIfNotPresentP, todo, type ObjectMap } from './util.ts'
 
 export type BinaryString = string
 export type Digest = BinaryString
@@ -146,7 +146,7 @@ export class QueryCache {
 			return row[key] = f(this, ...args)
 
 		let value = row[key]
-		write(`cache hit: ${query} ${binaryStringToSummary(key)}`)
+		// write(`cache hit: ${query} ${binaryStringToSummary(key)}`)
 		return value
 	}
 
