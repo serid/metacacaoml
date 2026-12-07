@@ -5,7 +5,7 @@ import { any, type ArrayMap, assert, assertDefined, chain, error, map, mapGet, m
 import { toposort } from './algorithms.ts'
 import { codegen, rootCodegen } from './codegen.ts'
 import { Network } from './flow.ts'
-import { Huk, RootTyck, type TyckResult } from './huk.ts'
+import { Huk, normalizationCount, RootTyck, type TyckResult } from './huk.ts'
 import { foldDirectory } from './node-util.ts'
 import { type Digest, digestAlgorithm, digestTiming, getFile, QueryCache } from './query-cache.ts'
 import { InstrTag, parse, type Span, type Toplevel, ToplevelTag } from './syntax.ts'
@@ -189,7 +189,7 @@ private reportError(e: CompileError): void {
 	let tabsize = 2
 	let tab = ' '.repeat(tabsize)
 
-	let lineNumber = 0
+	let lineNumber = 1
 	for (let i of range(offset)) if (text[i] === "\n") lineNumber++
 	let lineNumberString = lineNumber + " | "
 
@@ -269,7 +269,7 @@ compile(): string {
 			cgss.push(cgs)
 		}
 
-		this.log(`normalizations count: ` + this.tyck.normalCounter)
+		this.log(`normalizations count: ` + normalizationCount)
 		this.log(`${digestAlgorithm} hashing time:`, digestTiming, `ms`)
 		return rootCodegen(cgss)
 	} catch (e) {
