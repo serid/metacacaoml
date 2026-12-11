@@ -598,7 +598,12 @@ private infer_(): Type {
 	}
 	// Types
 	case InstrTag.any:
+		return useType
 	case InstrTag.arrow:
+		while (this.nextIns().tag !== InstrTag.endarrow)
+			this.check(useType)
+		this.k++
+		this.check(useType)
 		return useType
 	case InstrTag.lam: {
 		let ps = ins.ps
