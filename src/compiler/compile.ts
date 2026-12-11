@@ -1,6 +1,6 @@
 import { basename, join } from 'node:path'
 
-import { any, type ArrayMap, assert, assertDefined, chain, error, map, mapGet, mapInsert, mapSet, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setProjectFromMap, setSet, toString, unexpectedMatch, unSingleton, write } from './util.ts'
+import { any, type ArrayMap, assert, assertDefined, chain, error, GeneratorFunction, map, mapGet, mapInsert, mapSet, nextLast, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setProjectFromMap, setSet, toString, unexpectedMatch, unSingleton, write } from './util.ts'
 
 import { toposort } from './algorithms.ts'
 import { codegen, rootCodegen } from './codegen.ts'
@@ -64,8 +64,8 @@ export class ItemCtx {
 	// jit compile and close the code with a _fixtures_ object
 	private jitCompile(code: string): any {
 		try {
-		code = `"use strict";\nreturn ` + code
-		return new Function("_fixtures_", code)(this.rootTyck.fixtures)
+		code = `"use strict";\n` + code
+		return nextLast(new GeneratorFunction("_fixtures_", code)(this.rootTyck.fixtures))
 		} catch (e) {
 			let log = `Env: ${prettyPrint(this.rootTyck.fixtures)}\n` +
 				`Obj: ${code}`
