@@ -150,7 +150,8 @@ private expr(): string {
 	return x
 }
 
-// list of key-value pairs to add to the global object
+// maps symbol to code. Code is a sequence of statements that fit as generator
+// function body. Put them into a function* (new GeneratorFunction(code)).
 codegen(): ObjectMap<string> {
 	try {
 	let item = this.item
@@ -160,37 +161,35 @@ codegen(): ObjectMap<string> {
 	case ToplevelTag.cls: {
 		let elimCode = []
 		let ps = join(item.conss.map(x=>x.name))
-		elimCode.push(`function*(self, ${ps}) {\n  switch (self.tag) {\n`)
+		elimCode.push(`return (function*(self, ${ps}) {\n  switch (self.tag) {\n`)
 		for (let c of item.conss) {
 			let ps = c.fields.map(x=>x.name)
 			let bs = join(ps)
 			this.pushCode(
-				`function*(${bs}) {\n` +
-				`  return {tag: Symbol.for("${c.name}"), ${bs}}\n}\n`)
+				`return (function*(${bs}) {
+	return {tag: Symbol.for("${c.name}"), ${bs}}\n})\n`)
 			let as = join(ps.map(x=>"self."+x))
 			//todo: eliminate yield*
 			elimCode.push(
-				`  case Symbol.for("${c.name}"): ` +
-				`return yield* ${c.name}(${as});\n`)
+				`  case Symbol.for("${c.name}"): return yield* ${c.name}(${as});\n`)
 			mapInsert(toplevels, item.name+"ᐅ"+c.name, this.unshiftCode())
 		}
 		elimCode.push(
 			`  default: throw new Error("nonexhaustive: "` +
 			` + self.tag.description)\n` +
-			`  }\n}\n`)
+			`}\n})\n`)
 		mapInsert(toplevels, item.name+"ᐅelim", elimCode.join(""))
 		break
 	}
 	case ToplevelTag._let: {
-		this.pushCode(`(function*() {\n`)
 		let retIx = this.expr()
-		this.pushCode(`  return ${retIx}\n})().next().value`)
+		this.pushCode(`  return ${retIx}\n`)
 		mapInsert(toplevels, item.name, this.unshiftCode())
 		break
 	}
 	case ToplevelTag.fun: {
 		let bs = item.bs.map(x=>x.name)
-		this.pushCode(`(function*(${join(bs)}) {\n`)
+		this.pushCode(`return (function*(${join(bs)}) {\n`)
 		let retIx2 = this.expr()
 
 		this.pushCode(`  return ${retIx2}\n})`)
@@ -233,13 +232,19 @@ export function codegen(qc: QueryCache, globalSymbols: ObjectSet,
 
 export function rootCodegen(cgss: ObjectMap<string>[]): string {
 	let code: string[] = [
-		`"use strict";\n`,
-		`const _fixtures_ = Object.create(null)\n`
+		`"use strict";
+function _nextLast_(g) {
+	let r = g.next()
+	if (!r.done) throw new Error("expected generator with 1 element")
+	return r.value
+}
+const _fixtures_ = Object.create(null)\n`
 	]
 
 	let toplevels = flatMap(flatMap(cgss, cgs => Object.entries(cgs)),
-		([symbol, code]) => ["_fixtures_.", symbol, " = ", code, "\n"])
+		([symbol, code]) => ["_fixtures_.", symbol, " = _nextLast_(function*() {\n",
+			code, "}())\n"])
 	code.push(...toplevels)
-	code.push(`_fixtures_.main().next()`)
+	code.push(`_nextLast_(_fixtures_.main())`)
 	return code.join("")
 }
