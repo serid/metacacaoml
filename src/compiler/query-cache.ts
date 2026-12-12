@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 
 import objectHash from './vendor/object-hash/object-hash.js'
 
-import { mapGet, mapInsertIfNotPresentP, todo, type ObjectMap } from './util.ts'
+import { mapGet, mapHasKey, mapInsertIfNotPresentP, mapNew, todo, type ObjectMap } from './util.ts'
 
 export type BinaryString = string
 export type Digest = BinaryString
@@ -118,12 +118,12 @@ export class QueryCache {
 	// active call.
 	// todo: cache exceptions
 	// First key is queryName, second key is args Digest.
-	private cache: ObjectMap<ObjectMap<any>> = Object.create(null)
+	private cache: ObjectMap<ObjectMap<any>> = mapNew()
 
 	// Content-addressed storage. First key is some label, then Digest.
 	// Use this to get a pure reference to some bulky data you don't want to hash
 	// every time it's used as a query argument. Also acts as a "hash cons".
-	private cas: ObjectMap<ObjectMap<any>> = Object.create(null)
+	private cas: ObjectMap<ObjectMap<any>> = mapNew()
 
 	// `cache` does not assume a particular invalidation strategy. Any entry can
 	// be removed -- when user makes a query with args, the pure query function
@@ -139,8 +139,8 @@ export class QueryCache {
 		queryNames: string[],
 		casNames: string[],
 	) {
-		for (let query of queryNames) this.cache[query] = Object.create(null)
-		for (let casName of casNames) this.cas[casName] = Object.create(null)
+		for (let query of queryNames) this.cache[query] = mapNew()
+		for (let casName of casNames) this.cas[casName] = mapNew()
 	}
 
 	getOrCompute<A>(query: string, args: any[],
@@ -164,7 +164,7 @@ export class QueryCache {
 		// write(`> ${query}(${join(args)})`)
 		let row = mapGet(this.cache, query)
 		let key = d
-		if (!Object.hasOwn(row, key))
+		if (!mapHasKey(row, key))
 			return row[key] = f(this, ...args)
 
 		let value = row[key]

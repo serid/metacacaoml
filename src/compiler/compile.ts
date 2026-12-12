@@ -1,6 +1,6 @@
 import { basename, join } from 'node:path'
 
-import { any, type ArrayMap, assert, assertDefined, chain, error, GeneratorFunction, map, mapGet, mapInsert, mapSet, nextLast, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setProjectFromMap, setSet, toString, unexpectedMatch, unSingleton, write } from './util.ts'
+import { any, type ArrayMap, assert, assertDefined, chain, error, GeneratorFunction, map, mapGet, mapInsert, mapKeys, mapNew, mapSet, nextLast, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setProjectFromMap, setSet, toString, unexpectedMatch, unSingleton, write } from './util.ts'
 
 import { toposort } from './algorithms.ts'
 import { codegen, rootCodegen } from './codegen.ts'
@@ -106,14 +106,14 @@ export class Compiler {
 private logs: string[] = []
 private tyck: RootTyck = new RootTyck()
 public qc: QueryCache
-private pathToFileDigest: ObjectMap<Digest> = Object.create(null)
-private pathToModuleFiles: ObjectMap<Digest[]> = Object.create(null)
-private packageNameToPath: ObjectMap<string> = Object.create(null)
+private pathToFileDigest: ObjectMap<Digest> = mapNew()
+private pathToModuleFiles: ObjectMap<Digest[]> = mapNew()
+private packageNameToPath: ObjectMap<string> = mapNew()
 
 // key is itemid
 itemCtxOfItemId: ArrayMap<ItemCtx> = []
 // symbol is a global name after mangling
-symbolToItemId: ObjectMap<number> = Object.create(null)
+symbolToItemId: ObjectMap<number> = mapNew()
 
 constructor(
 	private src: PackageSource,
@@ -340,7 +340,7 @@ function getModuleExportedSymbols0(
 	qc: QueryCache, modulePath: string, moduleFiles: Digest[],
 	packageNameToPath: ObjectMap<string>, pathToFileDigest: ObjectMap<Digest>
 ): string[] {
-	let symbols: ObjectSet = Object.create(null)
+	let symbols: ObjectSet = mapNew()
 
 	for (let d of moduleFiles) {
 		let [ts, _infixExports] = parse(qc, d, packageNameToPath, pathToFileDigest)
@@ -353,7 +353,7 @@ function getModuleExportedSymbols0(
 					setSet(symbols, s)
 	}
 
-	return Object.keys(symbols)
+	return mapKeys(symbols)
 }
 
 export function getModuleExportedSymbols(
