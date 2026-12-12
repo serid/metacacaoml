@@ -115,27 +115,35 @@ export type ArrayMap<A> = Array<A>
 
 export interface ObjectMap<A> { [k: string]: A }
 
-export function mapNew<A>(props?: object): ObjectMap<A> {
-	return props !== undefined ? Object.setPrototypeOf(props, null) : Object.create(null)
+export function mapNew<A>(): ObjectMap<A> {
+	return Object.create(null)
+}
+
+export function mapMake<A>(props: object): ObjectMap<A> {
+	return Object.setPrototypeOf(props, null)
+}
+
+export function mapHasKey<A>(o: ObjectMap<A>, key: string | number): boolean {
+	return Object.hasOwn(o, key)
 }
 
 export function mapInsert<A>(
 		o: ObjectMap<A>, key: string | number, value: A): void {
 	assert(["string","number"].includes(typeof key))
-	assert(!Object.hasOwn(o, key), "key already present: "+key)
+	assert(!mapHasKey(o, key), "key already present: "+key)
 	o[key] = value
 }
 
 export function mapInsertIfNotPresent<A>(
 		o: ObjectMap<A>, key: string | number, value: A): void {
 	assert(["string","number"].includes(typeof key))
-	if (!Object.hasOwn(o, key)) o[key] = value
+	if (!mapHasKey(o, key)) o[key] = value
 }
 
 export function mapInsertIfNotPresentP<A>(
 		o: ObjectMap<A>, key: string | number, producer: () => A): A {
 	assert(["string","number"].includes(typeof key))
-	if (Object.hasOwn(o, key)) return o[key]
+	if (mapHasKey(o, key)) return o[key]
 	return o[key] = producer()
 }
 
@@ -145,13 +153,17 @@ export function mapSet<A>(o: ObjectMap<A>, key: string | number, value: A): void
 }
 
 export function mapGet<A>(o: ObjectMap<A>, key: string | number): A {
-	assert(Object.hasOwn(o, key), "key not present: "+key)
+	assert(mapHasKey(o, key), "key not present: "+key)
 	return o[key]
 }
 
 export function mapRemove<A>(o: ObjectMap<A>, key: string | number): void {
-	assert(Object.hasOwn(o, key), "key not present: "+key)
+	assert(mapHasKey(o, key), "key not present: "+key)
 	delete o[key]
+}
+
+export function mapKeys<A>(o: ObjectMap<A>): string[] {
+	return Object.keys(o)
 }
 
 // create a projection of a map that has all same entries with
@@ -173,7 +185,7 @@ export function mapFilterMapProjection<A, B>(o: ObjectMap<A>, f: (name: string, 
 }
 
 export function mapMap<A, B>(o: ObjectMap<A>, f: (_: A) => B): ObjectMap<B> {
-	let out: ObjectMap<B> = Object.create(null)
+	let out: ObjectMap<B> = mapNew()
 	for (let k in o) {
 		out[k] = f(o[k])
 	}
@@ -187,7 +199,7 @@ export function setSet(o: ObjectSet, key: string | number): void {
 }
 
 export function setContains(o: ObjectSet, key: string): boolean {
-	return Object.hasOwn(o, key)
+	return mapHasKey(o, key)
 }
 
 export function setProjectFromMap<A>(o: ObjectMap<A>): ObjectSet {

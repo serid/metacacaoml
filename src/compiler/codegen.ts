@@ -1,4 +1,4 @@
-import { any, assertDefined, flatMap, join, last, mapGet, mapInsert, nonExhaustiveMatch, setContains, unexpectedMatch, unSingleton, type ObjectMap, type ObjectSet } from './util.ts'
+import { any, assertDefined, flatMap, join, last, mapGet, mapInsert, mapNew, nonExhaustiveMatch, setContains, unexpectedMatch, unSingleton, type ObjectMap, type ObjectSet } from './util.ts'
 
 import { CompileError, getToplevelSymbol } from './compile.ts'
 import type { Digest, QueryCache } from './query-cache.ts'
@@ -155,7 +155,7 @@ private expr(): string {
 codegen(): ObjectMap<string> {
 	try {
 	let item = this.item
-	let toplevels: ObjectMap<string> = Object.create(null)
+	let toplevels: ObjectMap<string> = mapNew()
 
 	switch (item.tag) {
 	case ToplevelTag.cls: {

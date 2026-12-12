@@ -1,4 +1,4 @@
-import { any, assert, assertDefined, assertEq, assertL, Dexterity, error, every, exceptionCauses, filter, findUniqueIndex, first, flipHands, GeneratorFunction, join, map, mapInsert, mapRemove, nextLast, nonExhaustiveMatch, prettyPrint, range, setProjectFromMap, unexpectedMatch, view, write, zip, type ObjectMap } from './util.ts'
+import { any, assert, assertDefined, assertEq, assertL, Dexterity, error, every, exceptionCauses, filter, findUniqueIndex, first, flipHands, GeneratorFunction, join, map, mapInsert, mapKeys, mapNew, mapRemove, nextLast, nonExhaustiveMatch, prettyPrint, range, setProjectFromMap, unexpectedMatch, view, write, zip, type ObjectMap } from './util.ts'
 
 import { codegen } from './codegen.ts'
 import { CompileError, Compiler, getToplevelSymbol, getToplevelSymbols, ItemCtx } from './compile.ts'
@@ -73,7 +73,7 @@ private depth: number = 0
 private log: string[] = []
 
 // Codegen will be querying the methodname
-private methodSymbolAt: ObjectMap<string> = Object.create(null)
+private methodSymbolAt: ObjectMap<string> = mapNew()
 
 // This item depends on these meml symbols to run
 private symbolicDependencies: string[] = []
@@ -164,7 +164,7 @@ private normalize(tyExpr: TypeExpr): any {
 	normalizationCount++
 
 	// prepare environment (it will be passed in params)
-	let env = Object.create(null)
+	let env = mapNew()
 	env._fixtures_ = this.root.fixtures
 	for (let x of this.ctx) {
 		if (x.tag === "uni")
@@ -184,7 +184,7 @@ private normalize(tyExpr: TypeExpr): any {
 	let tyckResult = nakedCtx.ensureFixtureDependencies()
 	let cgs = codegen(this.qc, setProjectFromMap(this.root.globals),
 		tyckResult.methodSymbolAt, d)
-	assertEq(Object.keys(cgs), ["_"])
+	assertEq(mapKeys(cgs), ["_"])
 	let obj = `  "use strict";\n` + cgs._
 	// write(`Normalization №${normalizationCount} Obj:\n${cgs._}\n`)
 
@@ -242,7 +242,7 @@ private instantiate(vars: string[], ty: Type): Type {
 	this.enterTyping(`|- inst(${prettyPrint(vars)}, ${showType(ty)})`)
 
 	// generate fresh evar names
-	let mapp = Object.create(null)
+	let mapp = mapNew<string>()
 	let inventions = this.inventEVarsFromHints(vars)
 	for (let [uniName, evar] of zip(vars, inventions))
 		mapp[uniName] = evar
@@ -862,8 +862,8 @@ tyck(): TyckResult {
 export class RootTyck {
 	// A fixture is a value or a function present at compilation time. C++ calls this constexpr and in Zig it's comptime
 	// types and fixture values of global declarations
-	globals: ObjectMap<{gs: string[], ty: Type}> = Object.create(null)
-	fixtures: ObjectMap<any> = Object.create(null)
+	globals: ObjectMap<{gs: string[], ty: Type}> = mapNew()
+	fixtures: ObjectMap<any> = mapNew()
 }
 
 // export function getCertainDependencies0(qc: QueryCache, toplevel: Toplevel

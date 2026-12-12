@@ -1,13 +1,13 @@
 // Pull-style query system for compilers
 
-import { mapGet, type ObjectMap } from './util.ts'
+import { mapGet, mapNew, type ObjectMap } from './util.ts'
 
 function argsToString(args: string[]): string {
 	return args.join(":")
 }
 
 export class Network {
-	private cache: ObjectMap<ObjectMap<any>> = Object.create(null)
+	private cache: ObjectMap<ObjectMap<any>> = mapNew()
 
 	constructor(private paths: string[]) {
 		this.resetCache()
@@ -37,6 +37,6 @@ export class Network {
 	}
 
 	resetCache(): void {
-		for (let path of this.paths) this.cache[path] = Object.create(null)
+		for (let path of this.paths) this.cache[path] = mapNew()
 	}
 }
