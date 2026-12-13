@@ -1,0 +1,20 @@
+// https://oxc.rs/docs/guide/usage/linter/rules?sort=name&dir=asc
+
+{
+	"$schema": "./vendor/oxlint/configuration_schema.json",
+	"ignorePatterns": [
+			"doc/delcont.js",
+	],
+	"options": {
+		"typeAware": true,
+		"typeCheck": true,
+		"denyWarnings": true,
+	},
+	"rules": {
+		"eslint/require-yield": "allow",
+		"eslint/no-unused-vars": "allow",
+		"eslint/no-eval": "allow",
+		"unicorn/no-thenable": "allow",
+		"typescript/no-misused-promises": "error",
+	},
+}
