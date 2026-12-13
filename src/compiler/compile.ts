@@ -167,7 +167,7 @@ compile(): string {
 		// todo: nested modules
 		for (let [_path, file] of fileDs) {
 			let [toplevels, _hereInfixExports] =
-				parse(this.qc, file, this.packageNameToPath, this.pathToFileDigest)
+				parse(this.qc, this.packageNameToPath, this.pathToFileDigest, file)
 			itemDs.push(...toplevels)
 		}
 
@@ -294,7 +294,7 @@ function getModuleExportedSymbols0(
 
 	for (let mfD of moduleFileDs) {
 		let [ts, _infixExports] =
-			parse(qc, mfD, packageNameToPath, pathToFileDigest)
+			parse(qc, packageNameToPath, pathToFileDigest, mfD)
 		for (let t of ts)
 			for (let s of getToplevelSymbols(qc, t))
 				// We index into the set twice: once to check presence and another to add key if not present. Even JS set cannot fuse these into one.
