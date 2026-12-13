@@ -17,6 +17,8 @@ export class CompileError extends Error {
 	}
 }
 
+export type OsFile = { path: string, text: string }
+
 export type PackageSource = { name: string, rootMod: Module }
 export type Module = { path: string, entries: ObjectMap<ModuleEntry> }
 export type ModuleEntry =
@@ -43,7 +45,7 @@ export async function readPackageSourceFromFs(rootPath: string): Promise<Package
 
 export function resolveModPath(
 		packageNameToPath: ObjectMap<string>, pkgName: string, subPath: string
-		): string {
+): string {
 	return join(mapGet(packageNameToPath, pkgName), subPath)
 }
 
@@ -57,7 +59,7 @@ export class ItemCtx {
 		private rootTyck: RootTyck,
 		public network: Network,
 		private item: Toplevel,
-		public d: Digest) {
+		public d: Digest<Toplevel>) {
 		this.tyck = new Huk(compiler.qc, compiler, this, rootTyck, item, d)
 	}
 
@@ -106,8 +108,8 @@ export class Compiler {
 private logs: string[] = []
 private tyck: RootTyck = new RootTyck()
 public qc: QueryCache
-private pathToFileDigest: ObjectMap<Digest> = mapNew()
-private pathToModuleFiles: ObjectMap<Digest[]> = mapNew()
+private pathToFileDigest: ObjectMap<Digest<OsFile>> = mapNew()
+private pathToModuleFileDs: ObjectMap<Digest<OsFile>[]> = mapNew()
 private packageNameToPath: ObjectMap<string> = mapNew()
 
 // key is itemid
@@ -119,23 +121,23 @@ constructor(
 	private src: PackageSource,
 	private logging: boolean) {
 		function go(m: Module,
-			pathToFileDigest: ObjectMap<Digest>,
-			pathToModuleFiles: ObjectMap<Digest[]>,
-			insertFile: (entry: { path: string, text: string }) => Digest,
-		): void {
-			let moduleFiles: Digest[] = []
+			pathToFileDigest: ObjectMap<Digest<OsFile>>,
+			pathToModuleFileDs: ObjectMap<Digest<OsFile>[]>,
+			insertFile: (entry: OsFile) => Digest<OsFile>,
+): void {
+			let moduleFileDs: Digest<OsFile>[] = []
 			for (let entry of Object.values(m.entries)) {
 				if (entry.tag === "module")
-					go(entry.mod, pathToFileDigest, pathToModuleFiles, insertFile)
+					go(entry.mod, pathToFileDigest, pathToModuleFileDs, insertFile)
 				if (entry.tag !== "file") unexpectedMatch(entry.tag)
 
 				// File digest depends on path as file analysis is dependent on its path
 				// since it defines what names are available and is used in error messages
-				let d = insertFile({ path: entry.path, text: entry.text })
-				mapInsert(pathToFileDigest, entry.path, d)
-				moduleFiles.push(d)
+				let fileD = insertFile({ path: entry.path, text: entry.text })
+				mapInsert(pathToFileDigest, entry.path, fileD)
+				moduleFileDs.push(fileD)
 			}
-			mapInsert(pathToModuleFiles, m.path, moduleFiles)
+			mapInsert(pathToModuleFileDs, m.path, moduleFileDs)
 		}
 
 		this.qc = new QueryCache([
@@ -154,9 +156,9 @@ constructor(
 			],
 		)
 
-		let insertFile = (entry: { path: string, text: string }) =>
+		let insertFile = (entry: OsFile) =>
 			this.qc.casAdd("file", entry, entry.path)
-		go(src.rootMod, this.pathToFileDigest, this.pathToModuleFiles, insertFile)
+		go(src.rootMod, this.pathToFileDigest, this.pathToModuleFileDs, insertFile)
 
 		mapInsert(this.packageNameToPath, src.name, src.rootMod.path)
 	}
@@ -183,7 +185,7 @@ log(...xs: any[]): void {
 private reportError(e: CompileError): void {
 	if (this.logging) write(e.log)
 
-	let { path, text } = getFile(this.qc, e.span.file)
+	let { path, text } = getFile(this.qc, e.span.fileD)
 	let offset = e.span.offset
 
 	let tabsize = 2
@@ -224,27 +226,27 @@ compile(): string {
 		// todo: make typechecking and codegen pure and independent of processing
 		// order. In final target code concatenation order matters for let
 		// definitions because they execute top down.
-		let files = Object.entries(this.pathToFileDigest)
-		files.sort((x, y) => x[0] < y[0] ? -1 : 1)
+		let fileDs = Object.entries(this.pathToFileDigest)
+		fileDs.sort((x, y) => x[0] < y[0] ? -1 : 1)
 		// todo: nested modules
-		for (let [_path, file] of files) {
+		for (let [_path, file] of fileDs) {
 			let [toplevels, _hereInfixExports] =
 				parse(this.qc, file, this.packageNameToPath, this.pathToFileDigest)
-			items.push(...toplevels.map(x=>this.qc.casGet("item", x)))
+			items.push(...toplevels.map(x=>this.qc.casGet<Toplevel>("item", x)))
 		}
 
 		for (let item of items) {
-			let d = this.qc.casAdd("item", item)
+			let itemD = this.qc.casAdd("item", item)
 			let itemCtx = new ItemCtx(
-				this, this.tyck, Compiler.makeItemNetwork(), item, d)
-			for (let symbol of getToplevelSymbols(this.qc, d))
+				this, this.tyck, Compiler.makeItemNetwork(), item, itemD)
+			for (let symbol of getToplevelSymbols(this.qc, itemD))
 				mapInsert(this.symbolToItemId, symbol, this.itemCtxOfItemId.length)
 			this.itemCtxOfItemId.push(itemCtx)
 		}
 
 		// todo: use return value
 		// todo: nested modules
-		getModuleExportedSymbols(this.qc, this.src.rootMod.path, files.map(x=>x[1]), this.packageNameToPath, this.pathToFileDigest)
+		getModuleExportedSymbols(this.qc, this.src.rootMod.path, fileDs.map(x=>x[1]), this.packageNameToPath, this.pathToFileDigest)
 
 		// Typecheck all
 		// Map keyed with identity is fine here, this code will be gone when
@@ -282,8 +284,9 @@ compile(): string {
 }
 
 // Symbols introduced by an item
-function getToplevelSymbols0(qc: QueryCache, item0: Digest): string[] {
-	let item: Toplevel = qc.casGet("item", item0)
+function getToplevelSymbols0(qc: QueryCache, itemD: Digest<Toplevel>
+): string[] {
+	let item: Toplevel = qc.casGet("item", itemD)
 	switch (item.tag) {
 	case ToplevelTag.axiom:
 		return [item.name]
@@ -327,23 +330,27 @@ function getToplevelSymbols0(qc: QueryCache, item0: Digest): string[] {
 	}
 }
 
-export function getToplevelSymbols(qc: QueryCache, item: Digest): string[] {
+export function getToplevelSymbols(qc: QueryCache, itemD: Digest<Toplevel>
+): string[] {
 	// Digest already available. Collapse ['hash'] to 'hash' and skip secondary rehashing.
-	return qc.getOrComputeKnownDigest("get-toplevel-symbols", [item], item, getToplevelSymbols0)
+	return qc.getOrComputeKnownDigest("get-toplevel-symbols", [itemD], itemD, getToplevelSymbols0)
 }
 
-export function getToplevelSymbol(qc: QueryCache, item: Digest): string {
-	return unSingleton(getToplevelSymbols(qc, item))
+export function getToplevelSymbol(qc: QueryCache, itemD: Digest<Toplevel>
+): string {
+	return unSingleton(getToplevelSymbols(qc, itemD))
 }
 
 function getModuleExportedSymbols0(
-	qc: QueryCache, modulePath: string, moduleFiles: Digest[],
-	packageNameToPath: ObjectMap<string>, pathToFileDigest: ObjectMap<Digest>
+	qc: QueryCache, modulePath: string, moduleFileDs: Digest<File>[],
+	packageNameToPath: ObjectMap<string>,
+	pathToFileDigest: ObjectMap<Digest<File>>
 ): string[] {
 	let symbols: ObjectSet = mapNew()
 
-	for (let d of moduleFiles) {
-		let [ts, _infixExports] = parse(qc, d, packageNameToPath, pathToFileDigest)
+	for (let mfD of moduleFileDs) {
+		let [ts, _infixExports] =
+			parse(qc, mfD, packageNameToPath, pathToFileDigest)
 		for (let t of ts)
 			for (let s of getToplevelSymbols(qc, t))
 				// We index into the set twice: once to check presence and another to add key if not present. Even JS set cannot fuse these into one.
@@ -357,8 +364,9 @@ function getModuleExportedSymbols0(
 }
 
 export function getModuleExportedSymbols(
-	qc: QueryCache, modulePath: string, moduleFiles: Digest[],
-	packageNameToPath: ObjectMap<string>, pathToFileDigest: ObjectMap<Digest>
+	qc: QueryCache, modulePath: string, moduleFileDs: Digest<File>[],
+	packageNameToPath: ObjectMap<string>,
+	pathToFileDigest: ObjectMap<Digest<File>>
 ): string[] {
-	return qc.getOrCompute("get-module-exported-symbols", [modulePath,moduleFiles, packageNameToPath, pathToFileDigest], getModuleExportedSymbols0)
+	return qc.getOrCompute("get-module-exported-symbols", [modulePath,moduleFileDs, packageNameToPath, pathToFileDigest], getModuleExportedSymbols0)
 }

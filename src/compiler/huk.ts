@@ -84,7 +84,7 @@ constructor(
 	private itemCtx: ItemCtx,
 	private root: RootTyck, // toplevel tycker
 	private item: Toplevel,
-	private	d: Digest
+	private	itemD: Digest<Toplevel>
 ) {}
 
 private arena(): Instr[] {
@@ -174,16 +174,16 @@ private normalize(tyExpr: TypeExpr): any {
 	let paramNames = envv.map(x=>x[0])
 	let args = envv.map(x=>x[1])
 
-	let d = this.qc.casAdd("item", tyExpr)
+	let tyExprD = this.qc.casAdd("item", tyExpr)
 	let nakedCtx = new ItemCtx(
-		this.compiler, this.root, Compiler.makeItemNetwork(), tyExpr, d)
+		this.compiler, this.root, Compiler.makeItemNetwork(), tyExpr, tyExprD)
 
 	//kinda hacky idk
 	nakedCtx.tyck.ctx = [...this.ctx]
 
 	let tyckResult = nakedCtx.ensureFixtureDependencies()
 	let cgs = codegen(this.qc, setProjectFromMap(this.root.globals),
-		tyckResult.methodSymbolAt, d)
+		tyckResult.methodSymbolAt, tyExprD)
 	assertEq(mapKeys(cgs), ["_"])
 	let obj = `  "use strict";\n` + cgs._
 	// write(`Normalization №${normalizationCount} Obj:\n${cgs._}\n`)
@@ -712,7 +712,7 @@ private tyck_(resolve: () => void): boolean {
 		return false
 	}
 	case ToplevelTag.cls: {
-		let symbol = first(getToplevelSymbols(this.qc, this.d))
+		let symbol = first(getToplevelSymbols(this.qc, this.itemD))
 		// add type constructor to globals
 		mapInsert(this.root.globals, symbol, {
 			gs: item.gs,
@@ -772,7 +772,7 @@ private tyck_(resolve: () => void): boolean {
 		break
 	}
 	case ToplevelTag._let: {
-		let symbol = getToplevelSymbol(this.qc, this.d)
+		let symbol = getToplevelSymbol(this.qc, this.itemD)
 		let ty = this.normalize(item.retT)
 		this.check(ty)
 		mapInsert(this.root.globals, symbol, {
@@ -796,7 +796,7 @@ private tyck_(resolve: () => void): boolean {
 		let domain = normalParams
 		let codomain = this.normalize(item.retT)
 
-		let symbol = getToplevelSymbol(this.qc, this.d)
+		let symbol = getToplevelSymbol(this.qc, this.itemD)
 
 		mapInsert(this.root.globals, symbol, {
 			gs: item.gs,

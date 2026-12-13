@@ -1,16 +1,18 @@
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 
-import { mapGet, mapHasKey, mapInsertIfNotPresentP, mapNew, todo, type ObjectMap } from './util.ts'
+import type { OsFile } from './compile.ts'
+import { error, mapGet, mapHasKey, mapInsertIfNotPresentP, mapNew, todo, type ObjectMap } from './util.ts'
 
 export type BinaryString = string
-export type Digest = BinaryString
+// todo: newtype
+export type Digest<_A> = BinaryString
 export function bufferToBinaryString(buf: Buffer): BinaryString {
-	// encoding "binary" is actually "latin1". it matches every byte to its
-	// unicodepoint, so at least 2 bytes. believe it or not
-
-	// js admits any byte sequence as a utf-16 string, even if it has unpaired
-	// surrogate code units
+	// Most JS engines store strings in UTF-16. To pack bytes into string,
+	// pretend the bytes are UTF-16 text. Buffer::toString admits any byte
+	// sequence as a utf-16 string, even if it has unpaired surrogate code units.
+	// Conversely, encoding "binary" is actually "latin1". It matches every byte
+	// to its unicodepoint, so at least 2 bytes. believe it or not.
 	return buf.toString("utf-16le")
 }
 export function binaryStringToBuffer(bs: BinaryString): Buffer {
@@ -28,6 +30,9 @@ export function binaryStringToSummary(bs: BinaryString): string {
 // A digest is a hash used as a compressed representation of data, suitable for
 // equality testing.
 // The equality test achieved by comparing digests is probalistic -- if two data instances are equal, they will certainly have equal digests. However when digests compare equal, original data might turn out to be different with a vanishingly small probability.
+// A value of Digest type is a JS string composed of a required "hash" part and an optional "label" part. "label" part, if present is appended after "hash" part and separated with a dash character.
+// 1. The "hash" part is obtained by calling `buf.toString("utf-16le")` on a buffer `buf` that contains first 16 bytes of the hash. Hash bytes are computed with `digestAlgorithm` algorithm from data that the digest represents.
+// 2. The label is intended to indicate some human-readable property of digested data. The label of two digests should preferably be the same when hashes are the same. A good example of a label is file name appended to hash of a file in filesystem, but only if file name (file path) influences the hash as well.
 export let digestAlgorithm = "md5"
 export let digestLength = 16
 export let digestTiming = 0
@@ -56,29 +61,29 @@ export function digest(o: any): BinaryString {
 // sha512-256, sha3-224, sha3-256, sha3-384, sha3-512
 
 // Digests have high entropy, so it is admissible to combine them by XORing.
-// This might even cryptographically safe if the attacker only controls data
-// before digestion and not the immediate digests put into XOR.
-export function combineDigests(_digests: Digest[]): Digest {
-	// XOR is order-insensitive and also produces 0 when two identical Digests are provided. No good.
-	todo()
+// XOR is order-insensitive and also produces 0 when two identical digests
+// are provided.
+//
+// Only safe to use when all digests in `digests` come from different sorts
+// whose sets of JS values don't intersect as interpreted by `digest`.
+export function combineDigestsUnsafe(digests: Digest<any>[]): Digest<any> {
+	if (digests.length === 0) error("expected at least 1 element")
+	if (digests.length === 1) return digests[0]
 
-	// if (digests.length === 0) error("expected at least 1 element")
-	// if (digests.length === 1) return digests[0]
+	// Copy `digestLength` bytes of 0th element, then XOR remaining elements
+	// against the accumulator.
+	let buf = Buffer.allocUnsafe(digestLength)
+	binaryStringToBuffer(digests[0]).copy(buf, 0, digestLength)
+	for (let i = 1; i < digests.length; i++) {
+		let xb = binaryStringToBuffer(digests[i])
+		for (let j = 0; j < digestLength; ++j)
+			buf[j] ^= xb[j]
+	}
 
-	// // Copy `digestLength` bytes of 0th element, then XOR remaining elements
-	// // against the accumulator.
-	// let buf = Buffer.allocUnsafe(digestLength)
-	// binaryStringToBuffer(digests[0]).copy(buf, 0, digestLength)
-	// for (let x of view(digests, 1)) {
-	// 	let xb = binaryStringToBuffer(x)
-	// 	for (let i = 0; i < digestLength; ++i)
-	// 		buf[i] ^= xb[i]
-	// }
-
-	// return bufferToBinaryString(buf)
+	return bufferToBinaryString(buf)
 }
 
-// Query names and CAS types are pre-declared in constructor parameter.
+// Query names and CAS sorts are pre-declared in constructor parameter.
 // todo: persist cache and cas to disk. Requires including compiler code into Digest
 // todo: CAS gc
 export class QueryCache {
@@ -127,13 +132,13 @@ export class QueryCache {
 	}
 
 	// Use this if your query argument is already a digest.
-	// Care must be taken to ensure `d` really captures all dependencies
+	// Care must be taken to ensure `argsD` really captures all dependencies
 	// of `args`.
 	// E. g. collapsing ['HASHHERE'] to 'HASHHERE' is acceptable as long as all
 	// invocations of this method for a given query name use the same convention.
 	// This collapse is erroneous if I ever merge caches for different query names
 	// into one hashmap.
-	getOrComputeKnownDigest<A, Ts extends any[]>(query: string, args: Ts, d: Digest,
+	getOrComputeKnownDigest<A, Ts extends any[]>(query: string, args: Ts, argsD: Digest<Ts>,
 		f: (qc: QueryCache, ..._: Ts) => A): A {
 		// todo: time some queries with and without caching to estimate hashing
 		// cost. like in
@@ -141,7 +146,7 @@ export class QueryCache {
 
 		// write(`> ${query}(${join(args)})`)
 		let row = mapGet(this.cache, query)
-		let key = d
+		let key = argsD
 		if (!mapHasKey(row, key))
 			return row[key] = f(this, ...args)
 
@@ -150,23 +155,23 @@ export class QueryCache {
 		return value
 	}
 
-	casAdd(type: string, o: any, label?: string): Digest {
-		let d = digest(o)
+	casAdd<A>(sort: string, x: A, label?: string): Digest<A> {
+		let xD = digest(x)
 		if (label !== undefined)
-			d = `${d}-${label}`
+			xD = `${xD}-${label}`
 
 		// If an entry is already present at this key, keep its old value since
-		// it is equal to `o` (very very probably). We don't even bother comparing
-		// old and new value like hash cons does.
-		mapInsertIfNotPresentP(mapGet(this.cas, type), d, () => {
-			// console.log(`Adding to (${type}) CAS:`, JSON.stringify(o))
-			return o
+		// it is equal to `x` (assuming absence of collision). We don't bother
+		// comparing old and new value like hash cons does.
+		mapInsertIfNotPresentP(mapGet(this.cas, sort), xD, () => {
+			// console.log(`Adding to (${sort}) CAS:`, JSON.stringify(o))
+			return x
 		})
-		return d
+		return xD
 	}
 
-	casGet(type: string, d: Digest): any {
-		return mapGet(mapGet(this.cas, type), d)
+	casGet<A>(sort: string, xD: Digest<A>): A {
+		return mapGet(mapGet(this.cas, sort), xD)
 	}
 
 	private gc(): void {
@@ -174,7 +179,6 @@ export class QueryCache {
 	}
 }
 
-export function getFile(qc: QueryCache, fileDigest: Digest
-	): { path: string, text: string } {
-	return qc.casGet("file", fileDigest)
+export function getFile(qc: QueryCache, fileD: Digest<OsFile>): OsFile {
+	return qc.casGet("file", fileD)
 }
