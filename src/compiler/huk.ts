@@ -1,7 +1,6 @@
-import { any, assert, assertDefined, assertEq, assertL, Dexterity, error, every, exceptionCauses, filter, findUniqueIndex, first, flipHands, GeneratorFunction, join, map, mapInsert, mapKeys, mapNew, mapRemove, nextLast, nonExhaustiveMatch, prettyPrint, range, setProjectFromMap, unexpectedMatch, view, write, zip, type ObjectMap } from './util.ts'
+import { any, assert, assertDefined, assertEq, assertL, assertNonNull, Dexterity, error, every, exceptionCauses, filter, findUniqueIndex, first, flipHands, join, map, mapGet, mapHasKey, mapInsert, mapMake, mapNew, nonExhaustiveMatch, prettyPrint, range, setSet, unexpectedMatch, view, write, zip, type ObjectMap, type ObjectSet } from './util.ts'
 
-import { codegen } from './codegen.ts'
-import { CompileError, Compiler, getToplevelSymbol, getToplevelSymbols, ItemCtx } from './compile.ts'
+import { CompileError, getToplevelSymbol, getToplevelSymbols, normalize, type SymbolToItemDigest } from './compile.ts'
 import type { Digest, QueryCache } from './query-cache.ts'
 import { InstrTag, mkSpan, showExpr, ToplevelTag, type Constructor, type Instr, type Span, type Toplevel, type TypeExpr } from './syntax.ts'
 
@@ -9,27 +8,31 @@ import { InstrTag, mkSpan, showExpr, ToplevelTag, type Constructor, type Instr, 
 //! https://arxiv.org/abs/1306.6032
 //! simplified to omit higher-rank polymorphism
 
-type Type =
+export type Type =
 	| { tag: "any" }
 	| { tag: "use", name: string }
 	| { tag: "euse", name: string }
 	| { tag: "cons", fullName: string, args: Type[] }
 	| { tag: "arrow", domain: Type[], codomain: Type }
 
-type CtxItem =
+export type CtxItem =
 	| { tag: "uni", name: string }
 	| { tag: "var", name: string, ty: Type }
 	| { tag: "evar", name: string }
 	| { tag: "esolve", name: string, solution: Type }
 	| { tag: "mark", id: number }
 
-export type TyckResult = {
-	success: boolean,
-	methodSymbolAt: ObjectMap<string>,
-	symbolicDependencies: string[],
-}
+export type NewGlobals = ObjectMap<{gs: string[], ty: Type}>
 
-export let normalizationCount: number = 0
+export type TyckResult = {
+	methodSymbolAt: ObjectMap<string>,
+	symbolicDependencies: ObjectSet,
+
+	// Global names (symbols) introduced by this item, their generic parameters
+	// and type (signature)
+	// key is symbol name
+	newGlobals: NewGlobals | null,
+}
 
 function showType(ty: Type): string {
 	if (ty===undefined||ty===null) return String(ty)
@@ -64,7 +67,10 @@ function mkEVar(name: string): CtxItem {
 }
 
 // The item typechecker, named after Yenisei
-export class Huk {
+class Huk {
+private symbolToItemDigest: SymbolToItemDigest
+private item: Toplevel
+
 private k: number = 0
 private ctx: CtxItem[] = []
 
@@ -75,17 +81,20 @@ private log: string[] = []
 // Codegen will be querying the methodname
 private methodSymbolAt: ObjectMap<string> = mapNew()
 
-// This item depends on these meml symbols to run
-private symbolicDependencies: string[] = []
+// This item depends on these meml symbols at runtime
+private symbolicDependencies: ObjectSet = mapNew()
 
 constructor(
 	private qc: QueryCache,
-	private compiler: Compiler,
-	private itemCtx: ItemCtx,
-	private root: RootTyck, // toplevel tycker
-	private item: Toplevel,
-	private	itemD: Digest<Toplevel>
-) {}
+	private symbolToItemDigestD: Digest<SymbolToItemDigest>,
+	private	itemD: Digest<Toplevel>,
+) {
+	this.symbolToItemDigest =
+		this.qc.casGet("symbol-to-item-digest", this.symbolToItemDigestD)
+	this.item = this.qc.casGet("item", this.itemD)
+	if (this.item.tag === ToplevelTag.typeexpr)
+		this.ctx = assertNonNull(this.item.ctx)
+}
 
 private arena(): Instr[] {
 	return any(this.item).arena
@@ -158,49 +167,13 @@ private addTyping(s: string): void {
 
 // normalization by jit compilation
 private normalize(tyExpr: TypeExpr): any {
-	try {
 	assertEq(tyExpr.tag, ToplevelTag.typeexpr)
 
-	normalizationCount++
-
-	// prepare environment (it will be passed in params)
-	let env = mapNew()
-	env._fixtures_ = this.root.fixtures
-	for (let x of this.ctx) {
-		if (x.tag === "uni")
-			env[x.name] = mkUse(x.name)
-	}
-	let envv = Object.entries(env)
-	let paramNames = envv.map(x=>x[0])
-	let args = envv.map(x=>x[1])
-
-	let tyExprD = this.qc.casAdd("item", tyExpr)
-	let nakedCtx = new ItemCtx(
-		this.compiler, this.root, Compiler.makeItemNetwork(), tyExpr, tyExprD)
-
 	//kinda hacky idk
-	nakedCtx.tyck.ctx = [...this.ctx]
+	tyExpr = {...tyExpr, ctx: [...this.ctx]}
+	let tyExprD = this.qc.casAdd("item", tyExpr)
 
-	let tyckResult = nakedCtx.ensureFixtureDependencies()
-	let cgs = codegen(this.qc, setProjectFromMap(this.root.globals),
-		tyckResult.methodSymbolAt, tyExprD)
-	assertEq(mapKeys(cgs), ["_"])
-	let obj = `  "use strict";\n` + cgs._
-	// write(`Normalization №${normalizationCount} Obj:\n${cgs._}\n`)
-
-	try {
-		let g = new GeneratorFunction(...paramNames, obj)(...args)
-		let normalized = nextLast(g)
-		return normalized
-	} catch (e) {
-		let log = `Env: ${prettyPrint(env)}\n` +
-			`Obj: function*(${join(paramNames)}) {\n${obj}\n}`
-		throw new CompileError(tyExpr.span, log, undefined, { cause: e })
-	}
-	} catch (e) {
-		if (e instanceof CompileError) throw e
-		throw new CompileError(tyExpr.span, undefined, undefined, { cause: e })
-	}
+	return normalize(this.qc, this.symbolToItemDigestD, tyExprD)
 }
 
 private getTakenEVarNames(): string[] {
@@ -474,22 +447,16 @@ private subtypeUi(ty1: Type, ty2: Type): void {
 	}
 }
 
-private ensureGlobalTyckedAndInstantiate(symbol: string, msg: string): Type {
-	this.symbolicDependencies.push(symbol)
+private getGlobalAndInstantiate(symbol: string, msg: string): Type {
+	setSet(this.symbolicDependencies, symbol)
 
-	let gb = this.root.globals[symbol]
-	ensure: {
-		// short circuit
-		if (gb !== undefined) break ensure
+	if (!mapHasKey(this.symbolToItemDigest, symbol))
+		error(msg)
+	let dependencyItemDigest = mapGet(this.symbolToItemDigest, symbol)
 
-		// try looking in global symbols, if present, request it to be compiled
-		let itemCtx = this.compiler.itemCtxOfSymbol(symbol)
-		assert(itemCtx !== undefined, msg)
-		itemCtx.tyck.tyck()
-
-		gb = this.root.globals[symbol]
-		assert(gb !== undefined)
-	}
+	let newGlobals = getItemNewGlobals(
+		this.qc, this.symbolToItemDigestD, dependencyItemDigest)
+	let gb = mapGet(newGlobals, symbol)
 	return this.instantiate(gb.gs, gb.ty)
 }
 
@@ -548,7 +515,7 @@ private infer_(): Type {
 		if (ix !== -1)
 			return any(this.ctx[ix]).ty
 
-		return this.ensureGlobalTyckedAndInstantiate(ins.name, "var not found")
+		return this.getGlobalAndInstantiate(ins.name, "var not found")
 	}
 	case InstrTag.array: {
 		// if array is empty, element type is a fresh evar, otherwise infer
@@ -574,8 +541,7 @@ private infer_(): Type {
 			let methodSymbol = any(receiver).fullName+"ᐅ"+ins.metName
 			mapInsert(this.methodSymbolAt, insLocation, methodSymbol)
 
-			fty = this.ensureGlobalTyckedAndInstantiate(
-				methodSymbol, "method not found")
+			fty = this.getGlobalAndInstantiate(methodSymbol, "method not found")
 			if (fty.tag !== "arrow") error()
 			assert(fty.domain.length > 0)
 			this.subtypeUi(receiver, fty.domain[0])
@@ -684,51 +650,63 @@ private check(ty: Type): void {
 	}
 }
 
-// false when typechecking expectedly @Fails
-// true when typechecking succeeds
-// exception upon type error and no @Fails annotations are present
-private tyck_(resolve: () => void): boolean {
+// this assumes function body is well-typed with respect to signature
+// todo: actually typecheck function but avoid a query loop on recursive
+// functions
+getItemNewGlobals(): NewGlobals {
+	let item = this.item
+	switch (item.tag) {
+	case ToplevelTag.fun: {
+		// normalize the function type
+		let normalParams = []
+		for (let name of item.gs)
+			this.ctx.push({tag: "uni", name})
+		for (let {name, type} of item.bs) {
+			let ty = this.normalize(type)
+			normalParams.push(ty)
+			this.ctx.push({tag: "var", name, ty})
+		}
+		let domain = normalParams
+		let codomain = this.normalize(item.retT)
+
+		let symbol = getToplevelSymbol(this.qc, this.itemD)
+
+		return mapMake({ [symbol]: {
+			gs: item.gs,
+			ty: {tag: "arrow", domain, codomain},
+		}})
+	}
+	default:
+		return assertNonNull(this.tyck_())
+	}
+}
+
+// returns global symbols defined by this item
+// or `null` when typechecking expectedly @Fails
+// exception when encounters a type error and there are no @Fails annotations
+// are present
+private tyck_(): NewGlobals | null {
 	try {
 	let item = this.item
 	switch (item.tag) {
 	case ToplevelTag.axiom: {
 		let symbol = item.name
-		mapInsert(this.root.globals, symbol, {
+		return mapMake({ [symbol]: {
 			gs: item.gs,
 			ty: item.gs.length===0
 			? useType
 			: {tag:"arrow", domain:item.gs.map(_=>useType), codomain:useType}
-		})
-		mapInsert(this.root.fixtures, symbol,
-			// todo: use codegen to get the value.. except axioms are not present
-			// at runtime and are thus not codegened (?)
-			item.gs.length===0
-			? {tag:"cons", fullName:symbol, args:[]}
-			: function*(...xs: any[]): Iterable<never> {
-				return {tag:"cons", fullName:symbol, args:xs}
-			}
-		)
-
-		return false
+		}})
 	}
 	case ToplevelTag.cls: {
 		let symbol = first(getToplevelSymbols(this.qc, this.itemD))
 		// add type constructor to globals
-		mapInsert(this.root.globals, symbol, {
+		let newGlobals: NewGlobals = mapMake({ [symbol]: {
 			gs: item.gs,
 			ty: item.gs.length===0
 			? useType
 			: {tag:"arrow", domain:item.gs.map(_=>useType), codomain:useType}
-		})
-		mapInsert(this.root.fixtures, symbol,
-			// todo: use codegen to get the value.. except types are not present
-			// at runtime and are thus not codegened (?)
-			item.gs.length===0
-			? {tag:"cons", fullName:symbol, args:[]}
-			: function*(...xs: any[]): Iterable<never> {
-				return {tag:"cons", fullName:symbol, args:xs}
-			}
-		)
+		}})
 
 		// add generics to ctx
 		for (let name of item.gs)
@@ -746,18 +724,10 @@ private tyck_(resolve: () => void): boolean {
 		}
 		for (let c of normalConss) {
 			let name = symbol+"ᐅ"+c.name
-			mapInsert(this.root.globals, name, {
+			mapInsert(newGlobals, name, {
 				gs: item.gs,
 				ty: {tag: "arrow", domain: c.fields, codomain: self}
 			})
-			mapInsert(this.root.fixtures, name,
-				// avoid codegen for constructors
-				function*(...args: any[]): Iterable<never> {
-					let entries = args.map((arg,i)=>["_"+i,arg])
-					entries.push(["tag", Symbol.for(c.name)])
-					return Object.fromEntries(entries)
-				}
-			)
 		}
 		let ret = Huk.invent("R", item.gs)
 		let domain = [self].concat(normalConss.map((c: Constructor)=>({tag: "arrow",
@@ -765,26 +735,27 @@ private tyck_(resolve: () => void): boolean {
 			codomain: mkUse(ret)
 		})
 		))
-		mapInsert(this.root.globals, symbol+"ᐅelim", {
+		mapInsert(newGlobals, symbol+"ᐅelim", {
 			gs: item.gs.concat([ret]),
 			ty: {tag: "arrow", domain, codomain: mkUse(ret)}
 		})
-		break
+		return newGlobals
 	}
 	case ToplevelTag._let: {
 		let symbol = getToplevelSymbol(this.qc, this.itemD)
 		let ty = this.normalize(item.retT)
 		this.check(ty)
-		mapInsert(this.root.globals, symbol, {
+		return mapMake({ [symbol]: {
 			gs: [],
 			ty
-		})
-		break
+		}})
 	}
 	case ToplevelTag.fun: {
 		assert(item.annots.length <= 1)
 
 		// normalize the function type
+		// todo: avoid recomputing normal forms and ctx, instead pull them from
+		// `getItemNewGlobals`
 		let normalParams = []
 		for (let name of item.gs)
 			this.ctx.push({tag: "uni", name})
@@ -793,17 +764,7 @@ private tyck_(resolve: () => void): boolean {
 			normalParams.push(ty)
 			this.ctx.push({tag: "var", name, ty})
 		}
-		let domain = normalParams
 		let codomain = this.normalize(item.retT)
-
-		let symbol = getToplevelSymbol(this.qc, this.itemD)
-
-		mapInsert(this.root.globals, symbol, {
-			gs: item.gs,
-			ty: {tag: "arrow", domain, codomain},
-		})
-		// Resolve early to allow recursive functions to tyck
-		resolve()
 
 		if (item.annots.length === 0)
 			this.check(codomain)
@@ -822,23 +783,21 @@ private tyck_(resolve: () => void): boolean {
 					throw e
 				}
 
-				mapRemove(this.root.globals, symbol)
-				return false
+				return null
 			}
 		}
-		break
+		return getItemNewGlobals(this.qc, this.symbolToItemDigestD, this.itemD)
 	}
 
 	// When checking a type annotation
 	case ToplevelTag.typeexpr:
 		this.check(useType)
-		break
+		return mapNew()
 	case ToplevelTag.infixdecl:
-		break
+		return mapNew()
 	default:
 		nonExhaustiveMatch(item satisfies never)
 	}
-	return true
 	} catch (e) {
 		if (e instanceof CompileError) throw e
 		throw new CompileError(this.item.span, this.log.join("\n"), undefined, { cause: e })
@@ -846,24 +805,41 @@ private tyck_(resolve: () => void): boolean {
 }
 
 tyck(): TyckResult {
-	return this.itemCtx.network.memoizeWithResolver<TyckResult>(
-		"tyck-item", [], resolve => {
-			let result: TyckResult = {
-				success: true,
-				methodSymbolAt: this.methodSymbolAt,
-				symbolicDependencies: this.symbolicDependencies,
-			}
-			result.success = this.tyck_(() => resolve(result))
-			return result
-		})
+	let newGlobals = this.tyck_()
+	return {
+		methodSymbolAt: this.methodSymbolAt,
+		symbolicDependencies: this.symbolicDependencies,
+		newGlobals,
+	}
 }
 }
 
-export class RootTyck {
-	// A fixture is a value or a function present at compilation time. C++ calls this constexpr and in Zig it's comptime
-	// types and fixture values of global declarations
-	globals: ObjectMap<{gs: string[], ty: Type}> = mapNew()
-	fixtures: ObjectMap<any> = mapNew()
+function getItemNewGlobals0(qc: QueryCache,
+		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
+): NewGlobals {
+	return new Huk(qc, symbolToItemDigestD, itemD)
+		.getItemNewGlobals()
+}
+
+function getItemNewGlobals(qc: QueryCache,
+		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
+): NewGlobals {
+	return qc.getOrCompute(
+		"get-item-new-globals", [symbolToItemDigestD, itemD], getItemNewGlobals0)
+}
+
+// pure, qc as a pure function executor
+function tyck0(qc: QueryCache,
+		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
+): TyckResult {
+	return new Huk(qc, symbolToItemDigestD, itemD).tyck()
+}
+
+export function tyck(qc: QueryCache,
+		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
+): TyckResult {
+	return qc.getOrCompute(
+		"tyck", [symbolToItemDigestD, itemD], tyck0)
 }
 
 // export function getCertainDependencies0(qc: QueryCache, toplevel: Toplevel

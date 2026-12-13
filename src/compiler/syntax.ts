@@ -3,6 +3,7 @@ import { assert, assertDefined, assertEq, assertL, assertNonNull, chain, error, 
 import { isAcyclic } from './algorithms.ts'
 import { mangle } from './codegen.ts'
 import { CompileError, resolveModPath } from './compile.ts'
+import type { CtxItem } from './huk.ts'
 import { getFile, type Digest, type QueryCache } from './query-cache.ts'
 
 function isPrefix(s: string, i: number, w: string): boolean {
@@ -61,7 +62,11 @@ export namespace ToplevelTag {
 }
 
 export type TypeExpr =
-	{ tag: typeof ToplevelTag.typeexpr, span: Span, arena: Instr[] }
+	// Normalization function sneaks outer typechecking context through `ctx`
+	// into TypeExpr typechecking and codegen
+	{ tag: typeof ToplevelTag.typeexpr, span: Span, arena: Instr[],
+		ctx: CtxItem[] | null
+	 }
 export type Toplevel =
 	| TypeExpr
 	| { tag: typeof ToplevelTag.axiom, span: Span,
@@ -266,7 +271,8 @@ private stringLiteral(end: string): string {
 private type(): TypeExpr {
 	return {tag: ToplevelTag.typeexpr,
 		span: this.mkSpan(this.i),
-		arena: this.expr()
+		arena: this.expr(),
+		ctx: null
 	}
 }
 

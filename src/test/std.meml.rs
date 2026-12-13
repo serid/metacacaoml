@@ -23,7 +23,9 @@ class Bool
 | True()
 end
 fun Bool/from-native(b:@any): Bool =
-	native[|b?yield*_fixtures_.BoolᐅTrue():yield*_fixtures_.BoolᐅFalse()|]
+	native[|b?
+		{tag:Symbol.for("True")}
+		:{tag:Symbol.for("False")}|]
 fun .then('A b:Bool onTrue:[]A onFalse:[]A): A =
 	Bool/elim(b onFalse onTrue)
 fun .choose('A b:Bool onTrue:A onFalse:A): A =

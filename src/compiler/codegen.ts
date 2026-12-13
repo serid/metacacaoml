@@ -14,6 +14,8 @@ export function mangle(path: string): string {
 }
 
 export class ItemCodegen {
+private item: Toplevel
+
 private k: number = 0 // points one past the current instruction
 private nextVar: number = 0
 // a stack of stringbuilders. each nested lambda has its own slot in stack
@@ -24,9 +26,10 @@ constructor(
 	private qc: QueryCache,
 	private globalSymbols: ObjectSet,
 	private insLocationToMethodName: ObjectMap<string>,
-	private item: Toplevel,
 	private	itemD: Digest<Toplevel>
-) {}
+) {
+	this.item = this.qc.casGet("item", this.itemD)
+}
 
 private arena(): Instr[] {
 	return any(this.item).arena
@@ -196,10 +199,12 @@ codegen(): ObjectMap<string> {
 		mapInsert(toplevels, getToplevelSymbol(this.qc, this.itemD), this.unshiftCode())
 		break
 	}
-	case ToplevelTag.typeexpr:
-		this.pushCode(`  return ${this.expr()}`)
+	case ToplevelTag.typeexpr: {
+		let retIx = this.expr()
+		this.pushCode(`  return ${retIx}\n`)
 		mapInsert(toplevels, "_", this.unshiftCode())
 		break
+	}
 	case ToplevelTag.infixdecl:
 	case ToplevelTag.axiom:
 		break
@@ -217,7 +222,7 @@ codegen(): ObjectMap<string> {
 function codegen0(qc: QueryCache, globalSymbols: ObjectSet,
 		insLocationToMethodName: ObjectMap<string>, itemD: Digest<Toplevel>
 ): ObjectMap<string> {
-	return new ItemCodegen(qc, globalSymbols, insLocationToMethodName, qc.casGet("item", itemD), itemD).codegen()
+	return new ItemCodegen(qc, globalSymbols, insLocationToMethodName, itemD).codegen()
 }
 
 // todo: review if these parameters need to be replaced with something more
