@@ -87,7 +87,7 @@ private symbolicDependencies: ObjectSet = mapNew()
 constructor(
 	private qc: QueryCache,
 	private symbolToItemDigestD: Digest<SymbolToItemDigest>,
-	private	itemD: Digest<Toplevel>,
+	private itemD: Digest<Toplevel>,
 ) {
 	this.symbolToItemDigest =
 		this.qc.casGet("symbol-to-item-digest", this.symbolToItemDigestD)
@@ -843,14 +843,14 @@ export function tyck(qc: QueryCache,
 }
 
 // export function getCertainDependencies0(qc: QueryCache, toplevel: Toplevel
-// 		): string[] {
-// 	todo()
-// 	// return new Huk().getCertainDependencies()
+//     ): string[] {
+//   todo()
+//   // return new Huk().getCertainDependencies()
 // }
 
 // // Returns modPaths to toplevel items that must be typechecked and compiled and
 // // added to global state before `toplevel` can be tyckd
 // export function getCertainDependencies(qc: QueryCache, toplevel: Toplevel
-// 		): string[] {
-// 	return qc.getOrCompute("parse", [toplevel], getCertainDependencies0)
+//     ): string[] {
+//   return qc.getOrCompute("parse", [toplevel], getCertainDependencies0)
 // }

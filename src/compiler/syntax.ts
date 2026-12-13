@@ -22,7 +22,7 @@ let identAnlautRule = /[a-zA-Z\-]/
 let identInlautRule = /[a-zA-Z0-9\-/]/
 
 // let infixOperatorAnlautRule =
-//	/[\p{General_Category=Symbol}\p{General_Category=Punctuation}]/u
+//   /[\p{General_Category=Symbol}\p{General_Category=Punctuation}]/u
 let infixOperatorInlautRule = /\S/
 // let infixOperatorAuslautRule = infixOperatorAnlautRule
 
@@ -553,11 +553,11 @@ private toplevel(): Toplevel {
 		let replacement = this.stringLiteral('"')
 
 		// assert(infixOperatorAnlautRule.test(firstStr(opSequence)),
-		// 	"an infix operator shall start with a symbol")
+		//   "an infix operator shall start with a symbol")
 		assert(every(opSequence, c => infixOperatorInlautRule.test(c)),
 			"an infix operator shall contain no whitespace")
 		// assert(infixOperatorAuslautRule.test(lastStr(opSequence)),
-		// 	"an infix operator shall end with a symbol")
+		//   "an infix operator shall end with a symbol")
 
 		replacement = mangle(replacement)
 		let infix: InfixDecl = {opSequence: opSequence, associativity, strength, isMethod, replacement}
