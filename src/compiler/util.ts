@@ -217,7 +217,7 @@ export function mapMap<A, B>(o: ObjectMap<A>, f: (_: A) => B): ObjectMap<B> {
 	return out
 }
 
-export interface ObjectSet{ [k: string]: any | undefined }
+export interface ObjectSet{ [k: string]: any }
 
 export function setSet(o: ObjectSet, key: string | number): void {
 	mapSet(o, key, null)

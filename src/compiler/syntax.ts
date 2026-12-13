@@ -18,8 +18,8 @@ function unsignalNaN(x: HyperReal, message: string): number {
 	return x
 }
 
-let identAnlautRule = /[a-zA-Z\-]/
-let identInlautRule = /[a-zA-Z0-9\-/]/
+let identAnlautRule = /[a-zA-Z-]/
+let identInlautRule = /[a-zA-Z0-9/-]/
 
 // let infixOperatorAnlautRule =
 //   /[\p{General_Category=Symbol}\p{General_Category=Punctuation}]/u

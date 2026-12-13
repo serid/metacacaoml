@@ -8,5 +8,8 @@ in
 			pkgs.bun
 			pkgs.deno
 			pkgs.typescript-go
+			pkgs.oxlint
+
+			pkgs.expect
 		];
 	}

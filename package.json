@@ -2,8 +2,9 @@
 	"scripts": {
 		"main": "bun src/compiler/main.ts",
 		"test": "bun src/compiler/tes.ts",
-		"check": "fish format.fish; tsgo",
-		"lint": "deno lint"
+		"check": "tsgo; oxlint -c oxlintrc.jsonc; deno lint",
+		"check2": "fish check.fish",
+		"lint": "oxlint -c oxlintrc.jsonc; deno lint"
 	},
 
 	"dependencies": {
