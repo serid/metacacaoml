@@ -185,6 +185,12 @@ export function mapKeys<A>(o: ObjectMap<A>): string[] {
 	return Object.keys(o)
 }
 
+export function mapSize<A>(o: ObjectMap<A>): number {
+	let size = 0
+	for (let _ in o) size++
+	return size
+}
+
 // create a projection of a map that has all same entries with
 // values filtered and transformed by f
 export function mapFilterMapProjection<A, B>(o: ObjectMap<A>, f: (name: string, code: A) => B | null): ObjectMap<B> {
@@ -428,6 +434,16 @@ export function makeFraction(x: number /*integer*/): number {
 	return x / scaled
 }
 
+// truncate decimal part to fixed number of digits or scientific notation
+export function toFixed(x: number, digitCount: number): string {
+	let s = x.toString()
+	// JS sometimes toStrings number to scientific notation
+	if (s.includes('e')) return s
+	let i = s.indexOf('.')
+	if (i === -1) return s
+	return s.slice(0, i + digitCount + 1);
+}
+
 export class LateInit<T> {
 	constructor(private value: T | null = null) {}
 
@@ -459,6 +475,10 @@ export class Fuel {
 	step(): void {
 		if (--this.x === 0) error("all out of fuel")
 	}
+}
+
+export function strictEval(s: string): any {
+	return eval?.(s)
 }
 
 // great stuff right here

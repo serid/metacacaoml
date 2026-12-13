@@ -1,4 +1,4 @@
-import { write } from './util.ts'
+import { strictEval, toFixed, write } from './util.ts'
 
 import { Compiler, readPackageSourceFromFs, type PackageSource } from './compile.ts'
 
@@ -9,8 +9,8 @@ function test(src: PackageSource): void {
 	// write(`Obj: ${obj}`)
 	// write(`Src: ${src}\n`)
 	write(`Exec:`)
-	eval?.(obj)
-	console.log(performance.now()-t)
+	strictEval(obj)
+	write(`Test time: ${toFixed(performance.now()-t, 2)} ms`)
 }
 
 async function main(): Promise<void> {
