@@ -25,7 +25,7 @@ constructor(
 	private globalSymbols: ObjectSet,
 	private insLocationToMethodName: ObjectMap<string>,
 	private item: Toplevel,
-	private	d: Digest
+	private	itemD: Digest<Toplevel>
 ) {}
 
 private arena(): Instr[] {
@@ -193,7 +193,7 @@ codegen(): ObjectMap<string> {
 		let retIx2 = this.expr()
 
 		this.pushCode(`  return ${retIx2}\n})`)
-		mapInsert(toplevels, getToplevelSymbol(this.qc, this.d), this.unshiftCode())
+		mapInsert(toplevels, getToplevelSymbol(this.qc, this.itemD), this.unshiftCode())
 		break
 	}
 	case ToplevelTag.typeexpr:
@@ -215,18 +215,18 @@ codegen(): ObjectMap<string> {
 }
 
 function codegen0(qc: QueryCache, globalSymbols: ObjectSet,
-		insLocationToMethodName: ObjectMap<string>, item: Digest
-	): ObjectMap<string> {
-	return new ItemCodegen(qc, globalSymbols, insLocationToMethodName, qc.casGet("item", item), item).codegen()
+		insLocationToMethodName: ObjectMap<string>, itemD: Digest<Toplevel>
+): ObjectMap<string> {
+	return new ItemCodegen(qc, globalSymbols, insLocationToMethodName, qc.casGet("item", itemD), itemD).codegen()
 }
 
 // todo: review if these parameters need to be replaced with something more
 // concise
 export function codegen(qc: QueryCache, globalSymbols: ObjectSet,
-		insLocationToMethodName: ObjectMap<string>, item: Digest
-	): ObjectMap<string> {
+		insLocationToMethodName: ObjectMap<string>, itemD: Digest<Toplevel>
+): ObjectMap<string> {
 	// Nobody ever codegens an item twice, don't cache it
-	return codegen0(qc, globalSymbols, insLocationToMethodName, item)
+	return codegen0(qc, globalSymbols, insLocationToMethodName, itemD)
 	// return qc.getOrCompute("codegen", [globalSymbols, insLocationToMethodName, item], codegen0)
 }
 
