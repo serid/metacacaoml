@@ -1,6 +1,6 @@
 import process from 'node:process'
 
-import { assert } from './util.ts'
+import { assert, strictEval } from './util.ts'
 
 import { Compiler, readPackageSourceFromFs } from './compile.ts'
 
@@ -9,7 +9,7 @@ async function main(): Promise<void> {
 	assert(process.argv.length === 1, "Expecting exactly 1 argument.")
 
 	let src = await readPackageSourceFromFs(process.argv[0])
-	eval?.(new Compiler(src, false).compile())
+	strictEval(new Compiler(src, false).compile())
 }
 
 await main()

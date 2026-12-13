@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import objectHash from './vendor/object-hash/object-hash.js'
 
 import type { OsFile } from './compile.ts'
-import { error, mapGet, mapHasKey, mapInsertIfNotPresentP, mapNew, todo, view, type ObjectMap } from './util.ts'
+import { error, mapGet, mapHasKey, mapInsertIfNotPresentP, mapNew, mapSize, todo, view, type ObjectMap } from './util.ts'
 
 export type BinaryString = string
 // todo: newtype
@@ -105,6 +105,8 @@ export function combineDigestsUnsafe(digests: Digest<any>[]): Digest<any> {
 	return bufferToBinaryString(buf)
 }
 
+type CacheRow = { reqCount: number, hitCount: number, map: ObjectMap<any> }
+
 // Query names and CAS types are pre-declared in constructor parameter.
 // todo: persist cache and cas to disk. Requires including compiler code into Digest
 // todo: CAS gc
@@ -122,8 +124,8 @@ export class QueryCache {
 	// Does not protect against a reentrant call with same args as an already
 	// active call.
 	// todo: cache exceptions
-	// First key is queryName, second key is args Digest.
-	private cache: ObjectMap<ObjectMap<any>> = mapNew()
+	// First key is queryName
+	private cache: ObjectMap<CacheRow> = mapNew()
 
 	// Content-addressed storage. First key is some label, then Digest.
 	// Use this to get a pure reference to some bulky data you don't want to hash
@@ -144,7 +146,8 @@ export class QueryCache {
 		queryNames: string[],
 		casNames: string[],
 	) {
-		for (let query of queryNames) this.cache[query] = mapNew()
+		for (let query of queryNames)
+			this.cache[query] = { reqCount: 0, hitCount: 0, map: mapNew() }
 		for (let casName of casNames) this.cas[casName] = mapNew()
 	}
 
@@ -168,12 +171,16 @@ export class QueryCache {
 
 		// write(`> ${query}(${join(args)})`)
 		let row = mapGet(this.cache, query)
+		let map = row.map
 		let key = argsD
-		if (!mapHasKey(row, key))
-			return row[key] = f(this, ...args)
+		row.reqCount++
 
-		let value = row[key]
+		if (!mapHasKey(map, key))
+			return map[key] = f(this, ...args)
+
+		let value = map[key]
 		// write(`cache hit: ${query} ${binaryStringToSummary(key)}`)
+		row.hitCount++
 		return value
 	}
 
@@ -198,6 +205,17 @@ export class QueryCache {
 
 	private gc(): void {
 		todo()
+	}
+
+	diagnostics(): string {
+		let j = Object.entries(this.cache).map(([queryName, row]) =>
+			`  ${queryName} => ${row.reqCount} | ${row.hitCount} | ${mapSize(row.map)}`);
+		return `query name => query cache counts (requests | cache hits | saved entries):
+${j.join("\n")}`
+	}
+
+	dump(): string {
+		return JSON.stringify({cache: this.cache, cas:this.cas})
 	}
 }
 

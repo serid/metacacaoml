@@ -1,4 +1,4 @@
-import { write } from './util.ts'
+import { strictEval, write } from './util.ts'
 
 import { Compiler, readPackageSourceFromFs, type PackageSource } from './compile.ts'
 
@@ -9,7 +9,7 @@ function test(src: PackageSource): void {
 	// write(`Obj: ${obj}`)
 	// write(`Src: ${src}\n`)
 	write(`Exec:`)
-	eval?.(obj)
+	strictEval(obj)
 	console.log(performance.now()-t)
 }
 

@@ -1,6 +1,7 @@
+import { Buffer } from 'node:buffer'
 import { basename, join } from 'node:path'
 
-import { any, assert, assertEq, assertNonNull, chain, error, first, GeneratorFunction, map, mapGet, mapHasKey, mapInsert, mapKeys, mapNew, nextLast, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setMapKey, setSet, toString, unexpectedMatch, unSingleton, write } from './util.ts'
+import { any, assert, assertEq, assertNonNull, chain, error, first, GeneratorFunction, map, mapGet, mapHasKey, mapInsert, mapKeys, mapNew, nextLast, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setMapKey, setSet, toFixed, toString, unexpectedMatch, unSingleton, write } from './util.ts'
 
 import { toposort } from './algorithms.ts'
 import { codegen, rootCodegen } from './codegen.ts'
@@ -213,7 +214,9 @@ compile(): string {
 		}
 
 		this.log(`normalizations count: ` + normalizationCount)
-		this.log(`${digestAlgorithm} hashing time:`, digestTiming, `ms`)
+		this.log(`${digestAlgorithm} hashing time:`, toFixed(digestTiming, 2), `ms`)
+		this.log(this.qc.diagnostics())
+		this.log(`cache + CAS serial bytecount:`, Buffer.from(this.qc.dump(), "utf-8").byteLength)
 		return rootCodegen(cgss)
 	} catch (e) {
 		if (!(e instanceof CompileError)) throw e
