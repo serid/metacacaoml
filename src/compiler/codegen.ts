@@ -26,7 +26,7 @@ constructor(
 	private qc: QueryCache,
 	private globalSymbols: ObjectSet,
 	private insLocationToMethodName: ObjectMap<string>,
-	private	itemD: Digest<Toplevel>
+	private itemD: Digest<Toplevel>
 ) {
 	this.item = this.qc.casGet("item", this.itemD)
 }
@@ -136,7 +136,7 @@ private _expr(): string {
 	case InstrTag.endapp:
 	case InstrTag.endarrow:
 	case InstrTag.endarray:
-		unexpectedMatch(ins);	break
+		unexpectedMatch(ins); break
 	default:
 		nonExhaustiveMatch(ins satisfies never)
 	}

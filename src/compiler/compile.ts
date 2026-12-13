@@ -384,14 +384,14 @@ function getItemNativeCode(qc: QueryCache,
 			}
 		mapInsert(result, symbol, generatorFlavoredKCombinator(value))
 		// for (let c of item.conss) {
-		// 	let name = symbol+"ᐅ"+c.name
-		// 	mapInsert(result, name,
-		// 		function*(...args: any[]): Iterable<never> {
-		// 			let entries = args.map((arg,i)=>["_"+i,arg])
-		// 			entries.push(["tag", Symbol.for(c.name)])
-		// 			return Object.fromEntries(entries)
-		// 		}
-		// 	)
+		//   let name = symbol+"ᐅ"+c.name
+		//   mapInsert(result, name,
+		//     function*(...args: any[]): Iterable<never> {
+		//       let entries = args.map((arg,i)=>["_"+i,arg])
+		//       entries.push(["tag", Symbol.for(c.name)])
+		//       return Object.fromEntries(entries)
+		//     }
+		//   )
 		// }
 		return
 	}
