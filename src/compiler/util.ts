@@ -123,6 +123,12 @@ export function mapMake<A>(props: object): ObjectMap<A> {
 	return Object.setPrototypeOf(props, null)
 }
 
+export function mapIsEmpty<A>(o: ObjectMap<A>): boolean {
+	for (let _ in o)
+		return false
+	return true
+}
+
 export function mapHasKey<A>(o: ObjectMap<A>, key: string | number): boolean {
 	return Object.hasOwn(o, key)
 }
@@ -160,6 +166,19 @@ export function mapGet<A>(o: ObjectMap<A>, key: string | number): A {
 export function mapRemove<A>(o: ObjectMap<A>, key: string | number): void {
 	assert(mapHasKey(o, key), "key not present: "+key)
 	delete o[key]
+}
+
+export function mapClone<A>(o: ObjectMap<A>): ObjectMap<A> {
+	return mapMake({ ...o })
+}
+
+// Returns the other argment if one of arguments is empty map
+export function mapUnion<A>(o1: ObjectMap<A>, o2: ObjectMap<A>): ObjectMap<A> {
+	if (mapIsEmpty(o1))
+		return o2
+	if (mapIsEmpty(o2))
+		return o1
+	return mapMake({ ...o1, ...o2 })
 }
 
 export function mapKeys<A>(o: ObjectMap<A>): string[] {
@@ -200,6 +219,14 @@ export function setSet(o: ObjectSet, key: string | number): void {
 
 export function setContains(o: ObjectSet, key: string): boolean {
 	return mapHasKey(o, key)
+}
+
+export function setMapKey<A>(o: ObjectSet, f: (_: string) => A): ObjectMap<A> {
+	let out: ObjectMap<A> = mapNew()
+	for (let k in o) {
+		out[k] = f(k)
+	}
+	return out
 }
 
 export function setProjectFromMap<A>(o: ObjectMap<A>): ObjectSet {

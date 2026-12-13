@@ -1,14 +1,15 @@
 import { basename, join } from 'node:path'
 
-import { any, type ArrayMap, assert, assertDefined, chain, error, GeneratorFunction, map, mapGet, mapInsert, mapKeys, mapNew, mapSet, nextLast, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setProjectFromMap, setSet, toString, unexpectedMatch, unSingleton, write } from './util.ts'
+import { any, assert, assertEq, assertNonNull, chain, error, first, GeneratorFunction, map, mapGet, mapHasKey, mapInsert, mapKeys, mapNew, nextLast, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setMapKey, setSet, toString, unexpectedMatch, unSingleton, write } from './util.ts'
 
 import { toposort } from './algorithms.ts'
 import { codegen, rootCodegen } from './codegen.ts'
-import { Network } from './flow.ts'
-import { Huk, normalizationCount, RootTyck, type TyckResult } from './huk.ts'
+import { tyck, type TyckResult } from './huk.ts'
 import { foldDirectory } from './node-util.ts'
 import { type Digest, digestAlgorithm, digestTiming, getFile, QueryCache } from './query-cache.ts'
-import { InstrTag, parse, type Span, type Toplevel, ToplevelTag } from './syntax.ts'
+import { InstrTag, parse, type Span, type Toplevel, ToplevelTag, type TypeExpr } from './syntax.ts'
+
+let normalizationCount: number = 0
 
 export class CompileError extends Error {
 	constructor(public span: Span, public log: string = "", message?: string,
@@ -24,6 +25,8 @@ export type Module = { path: string, entries: ObjectMap<ModuleEntry> }
 export type ModuleEntry =
 	| { tag: "file", path: string, text: string }
 	| { tag: "module", path: string, mod: Module }
+
+export type SymbolToItemDigest = ObjectMap<Digest<Toplevel>>
 
 export async function readPackageSourceFromFs(rootPath: string): Promise<PackageSource> {
 	let name = basename(rootPath)
@@ -49,73 +52,12 @@ export function resolveModPath(
 	return join(mapGet(packageNameToPath, pkgName), subPath)
 }
 
-export class ItemCtx {
-	// reference to item itself is additionally stored in each component
-	// because pointer jumping
-	tyck: Huk
-
-	constructor(
-		private compiler: Compiler,
-		private rootTyck: RootTyck,
-		public network: Network,
-		private item: Toplevel,
-		public d: Digest<Toplevel>) {
-		this.tyck = new Huk(compiler.qc, compiler, this, rootTyck, item, d)
-	}
-
-	// jit compile and close the code with a _fixtures_ object
-	private jitCompile(code: string): any {
-		try {
-		code = `"use strict";\n` + code
-		return nextLast(new GeneratorFunction("_fixtures_", code)(this.rootTyck.fixtures))
-		} catch (e) {
-			let log = `Env: ${prettyPrint(this.rootTyck.fixtures)}\n` +
-				`Obj: ${code}`
-			throw new CompileError(this.item.span, log, undefined, { cause: e })
-		}
-	}
-
-	// only used for fixture dependencies
-	ensureFixtureDependencies(): TyckResult {
-		let tyckResult = this.tyck.tyck()
-		for (let symbol of tyckResult.symbolicDependencies)
-			this.compiler.itemCtxOfSymbol(symbol).addFixtures()
-		return tyckResult
-	}
-
-	addFixtures_(resolve: (_: null) => void): null {
-		// Resolve early to allow recursive functions
-		// note: if it were to resolve with undefined,
-		// the network would recompute indefinetely, so we use a null singleton
-		resolve(null)
-		let tyckResult = this.ensureFixtureDependencies()
-
-		let cgs = codegen(this.compiler.qc,
-			setProjectFromMap(this.rootTyck.globals), tyckResult.methodSymbolAt,
-			this.d)
-		for (let cgSymbol in cgs)
-			mapSet(this.rootTyck.fixtures, cgSymbol, this.jitCompile(cgs[cgSymbol]))
-		return null
-	}
-
-	addFixtures(): void {
-		this.network.memoizeWithResolver(
-			"add-fixtures", [], this.addFixtures_.bind(this))
-	}
-}
-
 export class Compiler {
 private logs: string[] = []
-private tyck: RootTyck = new RootTyck()
-public qc: QueryCache
-private pathToFileDigest: ObjectMap<Digest<OsFile>> = mapNew()
-private pathToModuleFileDs: ObjectMap<Digest<OsFile>[]> = mapNew()
+private qc: QueryCache
+private pathToFileDigest: ObjectMap<Digest<File>> = mapNew()
+private pathToModuleFileDs: ObjectMap<Digest<File>[]> = mapNew()
 private packageNameToPath: ObjectMap<string> = mapNew()
-
-// key is itemid
-itemCtxOfItemId: ArrayMap<ItemCtx> = []
-// symbol is a global name after mangling
-symbolToItemId: ObjectMap<number> = mapNew()
 
 constructor(
 	private src: PackageSource,
@@ -148,11 +90,16 @@ constructor(
 				"assert-infix-import-acyclicity",
 				"get-toplevel-symbols",
 				"get-module-exported-symbols",
+				"get-item-new-globals",
+				"get-unbound-fixtures",
+				"normalize",
+				"tyck",
 				// "codegen",
 			],
 			[
 				"file",
-				"item"
+				"item",
+				"symbol-to-item-digest",
 			],
 		)
 
@@ -162,18 +109,6 @@ constructor(
 
 		mapInsert(this.packageNameToPath, src.name, src.rootMod.path)
 	}
-
-static makeItemNetwork(): Network {
-	return new Network([
-		"tyck-item",
-		"add-fixtures",
-	])
-}
-
-itemCtxOfSymbol(symbol: string): ItemCtx {
-	let id = mapGet(this.symbolToItemId, symbol)
-	return this.itemCtxOfItemId[id]
-}
 
 log(...xs: any[]): void {
 	if (!this.logging) return
@@ -221,7 +156,7 @@ Caused by:\n`)
 
 compile(): string {
 	try {
-		let items: Toplevel[] = []
+		let itemDs: Digest<Toplevel>[] = []
 
 		// todo: make typechecking and codegen pure and independent of processing
 		// order. In final target code concatenation order matters for let
@@ -232,42 +167,48 @@ compile(): string {
 		for (let [_path, file] of fileDs) {
 			let [toplevels, _hereInfixExports] =
 				parse(this.qc, file, this.packageNameToPath, this.pathToFileDigest)
-			items.push(...toplevels.map(x=>this.qc.casGet<Toplevel>("item", x)))
+			itemDs.push(...toplevels)
 		}
 
-		for (let item of items) {
-			let itemD = this.qc.casAdd("item", item)
-			let itemCtx = new ItemCtx(
-				this, this.tyck, Compiler.makeItemNetwork(), item, itemD)
+		let symbolToItemDigest: SymbolToItemDigest = mapNew()
+		for (let itemD of itemDs) {
 			for (let symbol of getToplevelSymbols(this.qc, itemD))
-				mapInsert(this.symbolToItemId, symbol, this.itemCtxOfItemId.length)
-			this.itemCtxOfItemId.push(itemCtx)
+				mapInsert(symbolToItemDigest, symbol, itemD)
 		}
+		let symbolToItemDigestD =
+			this.qc.casAdd("symbol-to-item-digest", symbolToItemDigest)
 
 		// todo: use return value
 		// todo: nested modules
 		getModuleExportedSymbols(this.qc, this.src.rootMod.path, fileDs.map(x=>x[1]), this.packageNameToPath, this.pathToFileDigest)
 
 		// Typecheck all
-		// Map keyed with identity is fine here, this code will be gone when
-		// `ItemCtx` class is eradicated
-		let tyckResults = new Map<ItemCtx, TyckResult>()
-		for (let itemCtx of this.itemCtxOfItemId) {
-			tyckResults.set(itemCtx, itemCtx.tyck.tyck())
+		// key is Item Digest
+		let tyckResults: ObjectMap<TyckResult> = mapNew()
+		for (let itemD of itemDs) {
+			mapInsert(tyckResults, itemD, tyck(this.qc, symbolToItemDigestD, itemD))
 		}
 
 		// Generate code for all
+		// Sort items so that item's runtime dependecies come before it in
+		// generated code
+		let globalSymbols: ObjectSet = mapNew()
 		let cgss: ObjectMap<string>[] = []
-		let ctxEdges = (ctx: ItemCtx) =>
-			assertDefined(tyckResults.get(ctx)).symbolicDependencies
-				.map(symbol=>mapGet(this.symbolToItemId, symbol))
-		for (let itemCtx of toposort(this.itemCtxOfItemId, ctxEdges)) {
-			let tyckResult = assertDefined(tyckResults.get(itemCtx))
-			if (!tyckResult.success) continue
+		let ctxEdges = (itemD: Digest<Toplevel>) =>
+			Object.keys(mapGet(tyckResults, itemD).symbolicDependencies)
+				.map(symbol => {
+					let dependencyItemDigest = mapGet(symbolToItemDigest, symbol)
+					return itemDs.indexOf(dependencyItemDigest)
+				})
+		for (let itemD of toposort(itemDs, ctxEdges)) {
+			let tyckResult = mapGet(tyckResults, itemD)
+			if (tyckResult.newGlobals === null) continue
+
+			for (let symbol of getToplevelSymbols(this.qc, itemD))
+				setSet(globalSymbols, symbol)
 
 			let cgs = codegen(this.qc,
-				setProjectFromMap(this.tyck.globals), tyckResult.methodSymbolAt,
-				itemCtx.d)
+				globalSymbols, tyckResult.methodSymbolAt, itemD)
 			cgss.push(cgs)
 		}
 
@@ -369,4 +310,217 @@ export function getModuleExportedSymbols(
 	pathToFileDigest: ObjectMap<Digest<File>>
 ): string[] {
 	return qc.getOrCompute("get-module-exported-symbols", [modulePath,moduleFileDs, packageNameToPath, pathToFileDigest], getModuleExportedSymbols0)
+}
+
+// === Welcome to the JIT zone ===
+
+function generatorFlavoredKCombinator<A>(x: A): (_: any) => Generator<never, A, any> {
+	return function*(_: any): Generator<never, A, any> {
+		return x
+	}
+}
+
+// Give it a global object to get resulting fixture value
+type UnboundFixture = (_fixtures_: ObjectMap<any>) => Generator<never, any, any>
+
+export function jitCompileGeneratorStrict(params: string[], code: string): Function {
+	return new GeneratorFunction(...params, `  "use strict";\n` + code)
+}
+
+// Codegen and JIT compile an item into a function parametrized by global object _fixtures_.
+function jitCompileItem(qc: QueryCache,
+		symbolToItemDigestD: Digest<SymbolToItemDigest>,
+		itemD: Digest<Toplevel>, result: ObjectMap<UnboundFixture>): void {
+	let item: Toplevel = qc.casGet("item", itemD)
+	switch (item.tag) {
+	case ToplevelTag.axiom:
+		return
+	case ToplevelTag.cls:
+	case ToplevelTag._let:
+	case ToplevelTag.fun: {
+		let tyckResult = tyck(qc, symbolToItemDigestD, itemD)
+		let dependencySymbols = tyckResult.symbolicDependencies
+
+		// todo: codegen can pull set of dependency symbols itself by calling tyck
+		let codes = codegen(qc, dependencySymbols, tyckResult.methodSymbolAt, itemD)
+		for (let [symbol, code] of Object.entries(codes)) {
+			mapInsert(result, symbol, jitCompileGeneratorStrict(["_fixtures_"], code))
+		}
+		return
+	}
+	case ToplevelTag.typeexpr:
+	case ToplevelTag.infixdecl:
+		unexpectedMatch(item); break
+	default:
+		nonExhaustiveMatch(item satisfies never)
+	}
+}
+
+// Literal values or executable functions for item types that are not codgened,
+// but still used as fixtures.
+function getItemNativeCode(qc: QueryCache,
+		itemD: Digest<Toplevel>, result: ObjectMap<UnboundFixture>): void {
+	let item: Toplevel = qc.casGet("item", itemD)
+	switch (item.tag) {
+	case ToplevelTag.axiom: {
+		let symbol = getToplevelSymbol(qc, itemD)
+		let value = item.gs.length===0
+			? {tag:"cons", fullName:symbol, args:[]}
+			: function*(...xs: any[]): Iterable<never> {
+				return {tag:"cons", fullName:symbol, args:xs}
+			}
+		mapInsert(result, symbol, generatorFlavoredKCombinator(value))
+		return
+	}
+	case ToplevelTag.cls: {
+		let symbol = first(getToplevelSymbols(qc, itemD))
+		let value = item.gs.length===0
+			? {tag:"cons", fullName:symbol, args:[]}
+			: function*(...xs: any[]): Iterable<never> {
+				return {tag:"cons", fullName:symbol, args:xs}
+			}
+		mapInsert(result, symbol, generatorFlavoredKCombinator(value))
+		// for (let c of item.conss) {
+		// 	let name = symbol+"ᐅ"+c.name
+		// 	mapInsert(result, name,
+		// 		function*(...args: any[]): Iterable<never> {
+		// 			let entries = args.map((arg,i)=>["_"+i,arg])
+		// 			entries.push(["tag", Symbol.for(c.name)])
+		// 			return Object.fromEntries(entries)
+		// 		}
+		// 	)
+		// }
+		return
+	}
+	case ToplevelTag._let:
+	case ToplevelTag.fun:
+		return
+	case ToplevelTag.typeexpr:
+	case ToplevelTag.infixdecl:
+		unexpectedMatch(item); break
+	default:
+		nonExhaustiveMatch(item satisfies never)
+	}
+}
+
+function getItemUnboundFixtures0(qc: QueryCache,
+		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
+): ObjectMap<UnboundFixture> {
+	// Most items can be codegened and jit compiled to get corresponding fixtures.
+	// Some items have no codegen output and use a js-native interpreter.
+	// Others do both, so we collect results together.
+	let result: ObjectMap<UnboundFixture> = mapNew()
+	getItemNativeCode(qc, itemD, result)
+	jitCompileItem(qc, symbolToItemDigestD, itemD, result)
+	return result
+}
+
+function getItemUnboundFixtures(qc: QueryCache,
+		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
+): ObjectMap<UnboundFixture> {
+	return qc.getOrCompute(
+		"get-unbound-fixtures", [symbolToItemDigestD, itemD], getItemUnboundFixtures0)
+}
+
+function getSymbolUnboundFixture(qc: QueryCache,
+		symbolToItemDigestD: Digest<SymbolToItemDigest>, symbol: string
+): UnboundFixture {
+	let symbolToItemDigest =
+		qc.casGet<SymbolToItemDigest>("symbol-to-item-digest", symbolToItemDigestD)
+	let itemD = mapGet(symbolToItemDigest, symbol)
+	let ubFixtures = getItemUnboundFixtures(qc, symbolToItemDigestD, itemD)
+	return mapGet(ubFixtures, symbol)
+}
+
+export function getSymbolFixture(qc: QueryCache,
+		symbolToItemDigestD: Digest<SymbolToItemDigest>, symbol: string): any {
+	let symbolToItemDigest =
+		qc.casGet<SymbolToItemDigest>("symbol-to-item-digest", symbolToItemDigestD)
+	let _fixtures_ = mapNew()
+	// Traverse transitive closure
+	function traverse(symbol1: string): void {
+		let itemD1 = mapGet(symbolToItemDigest, symbol1)
+		let tyckResult = tyck(qc, symbolToItemDigestD, itemD1)
+
+		for (let symbol2 of mapKeys(tyckResult.symbolicDependencies)) {
+			if (mapHasKey(_fixtures_, symbol2)) continue
+
+			// Most items want their dependencies to already be in _fixtures_ before
+			// the UnboundFixture is applied to _fixtures_.
+			//
+			// `ToplevelTag.fun` kind is an exception.
+			// Its UnboundFixture can (I) and should (II) be added to _fixtures_
+			// before traversing dependencies.
+			// (I) because its js expression is just a generator function literal.
+			// It does not run body which requires dependencies.
+			// (II) because a function may have itself in transitive
+			// `symbolicDependencies` if it's self-recursive or belongs to a larger
+			// mutually recursive call graph.
+
+			// Choose whether to traverse before and after adding fixture.
+			let item2 = qc.casGet<Toplevel>(
+				"item", mapGet(symbolToItemDigest, symbol2))
+			if (item2.tag !== ToplevelTag.fun) {
+				traverse(symbol2)
+			}
+
+			let ubFixture2 =
+				getSymbolUnboundFixture(qc, symbolToItemDigestD, symbol2)
+			mapInsert(_fixtures_, symbol2, nextLast(ubFixture2(_fixtures_)))
+
+			if (item2.tag === ToplevelTag.fun) {
+				traverse(symbol2)
+			}
+		}
+	}
+
+	traverse(symbol)
+	let ubFixture = getSymbolUnboundFixture(qc, symbolToItemDigestD, symbol)
+	return nextLast(ubFixture(_fixtures_))
+}
+
+// Normalize a type expression to fixture value.
+function normalize0(qc: QueryCache,
+	symbolToItemDigestD: Digest<SymbolToItemDigest>, tyExprD: Digest<Toplevel>
+): any {
+	normalizationCount++
+	let tyExpr = qc.casGet<TypeExpr>("item", tyExprD)
+	assertEq(tyExpr.tag, ToplevelTag.typeexpr)
+
+	try {
+	let tyckResult = tyck(qc, symbolToItemDigestD, tyExprD)
+
+	// Prepare global _fixtures_ object
+	let _fixtures_ = setMapKey(tyckResult.symbolicDependencies, s =>
+		getSymbolFixture(qc, symbolToItemDigestD, s))
+	for (let x of assertNonNull(tyExpr.ctx)) {
+		if (x.tag === "uni")
+			_fixtures_[x.name] = { tag: "use", name: x.name}
+	}
+
+	let cgs = codegen(qc, _fixtures_, tyckResult.methodSymbolAt, tyExprD)
+	assertEq(mapKeys(cgs), ["_"])
+	let obj = `  "use strict";\n` + cgs._
+	// write(`Normalization №${normalizationCount} Obj:\n${cgs._}\n`)
+
+	try {
+		let g = new GeneratorFunction("_fixtures_", obj)(_fixtures_)
+		let normalized = nextLast(g)
+		return normalized
+	} catch (e) {
+		let log = `Env: ${prettyPrint(_fixtures_)}\n` +
+			`Obj: function*(_fixtures_) {\n${obj}\n}`
+		throw new CompileError(tyExpr.span, log, undefined, { cause: e })
+	}
+	} catch (e) {
+		if (e instanceof CompileError) throw e
+		throw new CompileError(tyExpr.span, undefined, undefined, { cause: e })
+	}
+}
+
+export function normalize(qc: QueryCache,
+	symbolToItemDigestD: Digest<SymbolToItemDigest>, tyExprD: Digest<Toplevel>
+): any {
+	return qc.getOrCompute(
+		"normalize", [symbolToItemDigestD, tyExprD], normalize0)
 }
