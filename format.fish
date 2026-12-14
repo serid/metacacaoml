@@ -10,4 +10,4 @@ fd --unrestricted --ignore-vcs --type file \
 	--exclude node_modules/ \
 	--exclude npins/ \
 	--exclude package-lock.json \
-	--exec bash --norc format-file.sh {}
+	--exec fish --no-config scripts/format-file.fish {}
