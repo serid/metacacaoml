@@ -12,4 +12,4 @@ fd --unrestricted --ignore-vcs --type file \
 	--exclude npins/ \
 	--exclude package-lock.json \
 	# --exclude src/compiler/vendor/ \
-	--exec bash --norc format-file.sh {}
+	--exec fish --no-config format-file.sh {}
