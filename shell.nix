@@ -11,5 +11,6 @@ in
 			pkgs.oxlint
 
 			pkgs.expect
+			pkgs.inotify-tools
 		];
 	}
