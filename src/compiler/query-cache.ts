@@ -39,11 +39,18 @@ export let digestTiming = 0
 // Value is serialized with JSON.stringify() to obtain a byte sequence to hash.
 // As a consequence `digest({a:1,b:2}) !== digest({b:2,a:1})` and
 // `digest([undefined]) === digest([null])`.
-export function digest(o: any): BinaryString {
+//
+// Optional `sort` string, if provided, is included into hashing stream.
+// `sort` can be used for semantically tagging the argument to make different
+// digests even if their JS value is same. Useful with `combineDigestsUnsafe`
+// as it requires all argument digests to differ.
+export function digest(o: any, sort?: string): BinaryString {
 	let time = performance.now()
 
 	let repr = JSON.stringify(o)
-	let buf = createHash(digestAlgorithm).update(repr).digest()
+	let hash = createHash(digestAlgorithm)
+	if (sort !== undefined) hash.update(sort)
+	let buf = hash.update(repr).digest()
 	let bs = bufferToBinaryString(buf)
 
 	digestTiming += performance.now() - time
@@ -129,18 +136,22 @@ export class QueryCache {
 		for (let casName of casNames) this.cas[casName] = mapNew()
 	}
 
-	getOrCompute<A>(query: string, args: any[],
-		f: (qc: QueryCache, ..._: any[]) => A): A {
+	getOrCompute<A, Ts extends any[]>(query: string, args: Ts,
+		f: (qc: QueryCache, ..._: Ts) => A): A {
 		return this.getOrComputeKnownDigest(query, args, digest(args), f)
 	}
 
-	// Use this if your query argument is already a digest.
+	// Use this if query arguments are already digests.
+	// SAFETY: all digests in `args` must be distinct. This is the case (modulo colisions) if they represent values of different sorts, e. g. digests
+	// returned by `casAdd` with different `sort` arguments.
+	getOrComputeWithDigestsUnsafe<A>(query: string, args: Digest<any>[],
+		f: (qc: QueryCache, ..._: Digest<any>[]) => A): A {
+		return this.getOrComputeKnownDigest(
+			query, args, combineDigestsUnsafe(args), f)
+	}
+
 	// Care must be taken to ensure `argsD` really captures all dependencies
 	// of `args`.
-	// E. g. collapsing ['HASHHERE'] to 'HASHHERE' is acceptable as long as all
-	// invocations of this method for a given query name use the same convention.
-	// This collapse is erroneous if I ever merge caches for different query names
-	// into one hashmap.
 	getOrComputeKnownDigest<A, Ts extends any[]>(query: string, args: Ts, argsD: Digest<Ts>,
 		f: (qc: QueryCache, ..._: Ts) => A): A {
 		// todo: time some queries with and without caching to estimate hashing
@@ -163,7 +174,7 @@ export class QueryCache {
 	}
 
 	casAdd<A>(sort: string, x: A, label?: string): Digest<A> {
-		let xD = digest(x)
+		let xD = digest(x, sort)
 		if (label !== undefined)
 			xD = `${xD}-${label}`
 

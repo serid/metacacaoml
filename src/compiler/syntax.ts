@@ -623,8 +623,7 @@ function preparse0(qc: QueryCache, fileD: Digest<File>
 // Returns imports and offset where to continue parsing
 export function preparse(qc: QueryCache, fileD: Digest<File>
 ): PreparseResult<FullPath> {
-	// Digest already available. Collapse ['hash'] to 'hash' and skip secondary rehashing.
-	return qc.getOrComputeKnownDigest("preparse", [fileD], fileD, preparse0)
+	return qc.getOrComputeWithDigestsUnsafe("preparse", [fileD], preparse0)
 }
 
 function resolveImports0(qc: QueryCache,

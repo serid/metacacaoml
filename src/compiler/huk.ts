@@ -824,7 +824,7 @@ function getItemNewGlobals0(qc: QueryCache,
 function getItemNewGlobals(qc: QueryCache,
 		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
 ): NewGlobals {
-	return qc.getOrCompute(
+	return qc.getOrComputeWithDigestsUnsafe(
 		"get-item-new-globals", [symbolToItemDigestD, itemD], getItemNewGlobals0)
 }
 
@@ -838,7 +838,7 @@ function tyck0(qc: QueryCache,
 export function tyck(qc: QueryCache,
 		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
 ): TyckResult {
-	return qc.getOrCompute(
+	return qc.getOrComputeWithDigestsUnsafe(
 		"tyck", [symbolToItemDigestD, itemD], tyck0)
 }
 

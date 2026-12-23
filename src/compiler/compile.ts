@@ -277,7 +277,8 @@ function getToplevelSymbols0(qc: QueryCache, itemD: Digest<Toplevel>
 export function getToplevelSymbols(qc: QueryCache, itemD: Digest<Toplevel>
 ): string[] {
 	// Digest already available. Collapse ['hash'] to 'hash' and skip secondary rehashing.
-	return qc.getOrComputeKnownDigest("get-toplevel-symbols", [itemD], itemD, getToplevelSymbols0)
+	return qc.getOrComputeWithDigestsUnsafe(
+		"get-toplevel-symbols", [itemD], getToplevelSymbols0)
 }
 
 export function getToplevelSymbol(qc: QueryCache, itemD: Digest<Toplevel>
@@ -421,7 +422,7 @@ function getItemUnboundFixtures0(qc: QueryCache,
 function getItemUnboundFixtures(qc: QueryCache,
 		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
 ): ObjectMap<UnboundFixture> {
-	return qc.getOrCompute(
+	return qc.getOrComputeWithDigestsUnsafe(
 		"get-unbound-fixtures", [symbolToItemDigestD, itemD], getItemUnboundFixtures0)
 }
 
@@ -524,6 +525,6 @@ function normalize0(qc: QueryCache,
 export function normalize(qc: QueryCache,
 	symbolToItemDigestD: Digest<SymbolToItemDigest>, tyExprD: Digest<Toplevel>
 ): any {
-	return qc.getOrCompute(
+	return qc.getOrComputeWithDigestsUnsafe(
 		"normalize", [symbolToItemDigestD, tyExprD], normalize0)
 }
