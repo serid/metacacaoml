@@ -18,15 +18,15 @@ function unsignalNaN(x: HyperReal, message: string): number {
 	return x
 }
 
-let identAnlautRule = /[a-zA-Z-]/
-let identInlautRule = /[a-zA-Z0-9/-]/
+const identAnlautRule = /[a-zA-Z-]/
+const identInlautRule = /[a-zA-Z0-9/-]/
 
 // let infixOperatorAnlautRule =
 //   /[\p{General_Category=Symbol}\p{General_Category=Punctuation}]/u
-let infixOperatorInlautRule = /\S/
+const infixOperatorInlautRule = /\S/
 // let infixOperatorAuslautRule = infixOperatorAnlautRule
 
-let pathInlautRule = /[a-zA-Z0-9\-/.]/
+const pathInlautRule = /[a-zA-Z0-9\-/.]/
 
 export const signalingNan = Symbol("signaling-NaN")
 export type HyperReal = number | typeof signalingNan

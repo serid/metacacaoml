@@ -20,7 +20,7 @@ enum DfsColor {
 	Grey,
 	Black,
 }
-export let cycleDetected = Symbol("cycle-detected")
+export const cycleDetected = Symbol("cycle-detected")
 export function* toposortAcyclic<A>(
 	vertices: A[],
 	edges: (_: A) => number[],

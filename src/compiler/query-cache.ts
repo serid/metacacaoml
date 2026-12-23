@@ -33,8 +33,8 @@ export function binaryStringToSummary(bs: BinaryString): string {
 // A value of Digest type is a JS string composed of a required "hash" part and an optional "label" part. "label" part, if present is appended after "hash" part and separated with a dash character.
 // 1. The "hash" part is obtained by calling `buf.toString("utf-16le")` on a buffer `buf` that contains first 16 bytes of the hash. Hash bytes are computed with `digestAlgorithm` algorithm from data that the digest represents.
 // 2. The label is intended to indicate some human-readable property of digested data. The label of two digests should preferably be the same when hashes are the same. A good example of a label is file name appended to hash of a file in filesystem, but only if file name (file path) influences the hash as well.
-export let digestAlgorithm = "md5"
-export let digestLength = 16
+export const digestAlgorithm = "md5"
+export const digestLength = 16
 export let digestTiming = 0
 // Value is serialized with JSON.stringify() to obtain a byte sequence to hash.
 // As a consequence `digest({a:1,b:2}) !== digest({b:2,a:1})` and
