@@ -100,18 +100,12 @@ export function deepEqual<A>(x: A, y: A): boolean {
 	if (x === y) return true
 	if (typeof2(x) !== typeof2(y)) return false
 
-	switch (true) {
-	case Array.isArray(x):
-		if (x.length !== any(y).length) return false
-		for (let i of indices(x))
-			if (!deepEqual(x[i], any(y)[i])) return false
-		return true
-	default:
-		return false
-	}
+	if (Array.isArray(x))
+		return every(zip(x, y as any[]), ([a, b]) => deepEqual(a, b))
+	return false
 }
 
-export type ArrayMap<A> = Array<A>
+export type ArrayMap<A> = A[]
 
 export interface ObjectMap<A> { [k: string]: A | undefined }
 
@@ -213,19 +207,19 @@ export function mapSize<A>(o: ObjectMap<A>): number {
 // create a projection of a map that has all same entries with
 // values filtered and transformed by f
 // export function mapFilterMapProjection<A, B>(o: ObjectMap<A>, f: (name: string, code: A) => B | null): ObjectMap<B> {
-// 	return <any>(new Proxy(o, {
-// 		get(target, key: string, _receiver): B | undefined {
-// 			let value = Reflect.get(target, key)
-// 			if (value === undefined) return undefined
-// 			let out = f(key, value)
-// 			if (out === null) error(key + " is nullish")
-// 			return out
-// 		},
+//   return new Proxy(o, {
+//     get(target, key: string, _receiver): B | undefined {
+//       let value = Reflect.get(target, key)
+//       if (value === undefined) return undefined
+//       let out = f(key, value)
+//       if (out === null) error(key + " is nullish")
+//       return out
+//     },
 
-// 		ownKeys(target): string[] {
-// 			return [...filterMap(Object.entries(target), ([k,v])=>f(k,v)===null?null:k)]
-// 		}
-// 	}))
+//     ownKeys(target): string[] {
+//       return [...filterMap(Object.entries(target), ([k,v])=>f(k,v)===null?null:k)]
+//     }
+//   }) as any
 // }
 
 export function mapMap<A, B>(o: ObjectMap<A>, f: (_: A) => B): ObjectMap<B> {
@@ -285,14 +279,16 @@ export class Pakulikha<A> {
 export function nextLast<A, TReturn, Next>(
 	g: Generator<A, TReturn, Next>, ...value: [] | [Next]): TReturn {
 	let iteratorResult = g.next(...value)
-	if (!iteratorResult.done) error("expected last")
+	if (iteratorResult.done === undefined || !iteratorResult.done)
+		error("expected last")
 	return iteratorResult.value
 }
 
-export function getOne<A, Next>(
-	g: Generator<A, any, any>, ...value: [] | [Next]): A {
+export function getOne<A, TReturn, Next>(
+	g: Generator<A, TReturn, any>, ...value: [] | [Next]): A {
 	let iteratorResult = g.next(...value)
-	if (iteratorResult.done) error("expected not last")
+	if (iteratorResult.done === undefined || iteratorResult.done)
+		error("expected value")
 	return iteratorResult.value
 }
 
@@ -436,12 +432,9 @@ export function mapInPlace(xs: any[], f: (_: any) => any): void {
 
 export function* exceptionCauses(e: Error): Generator<Error, void, void> {
 	yield e
-	let fixpoint = e.cause
-	if (!(fixpoint instanceof Error)) error("expected an `Error` instance")
-	while (fixpoint !== undefined) {
-		yield fixpoint
-		fixpoint = any(fixpoint).cause
-		if (!(fixpoint instanceof Error)) error("expected an `Error` instance")
+	for (let c: any = e.cause; c !== undefined; c = c.cause) {
+		if (!(c instanceof Error)) error("expected an `Error` instance")
+		yield c
 	}
 }
 
@@ -483,8 +476,7 @@ export class LateInit<T> {
 	}
 
 	setIfUnsetThen(value: ()=>T): void {
-		if (this.value===null)
-			this.value = value()
+		this.value ??= value()
 	}
 }
 
@@ -496,8 +488,9 @@ export class Fuel {
 	}
 }
 
-export function strictEval(s: string): any {
-	return eval?.(s)
+export function indirectEval(s: string): any {
+	let eval_ = eval
+	return eval_(s)
 }
 
 // great stuff right here

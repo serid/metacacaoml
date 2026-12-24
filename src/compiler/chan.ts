@@ -109,7 +109,7 @@ export class Tunguska<A> {
 
 	async recv(): Promise<A> {
 		if (this.stack.length <= 0)
-			return await this.v.recv()
+			return this.v.recv()
 		return this.stack.pop()!
 	}
 

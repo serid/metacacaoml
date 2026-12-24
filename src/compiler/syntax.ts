@@ -18,15 +18,15 @@ function unsignalNaN(x: HyperReal, message: string): number {
 	return x
 }
 
-const identAnlautRule = /[a-zA-Z-]/
-const identInlautRule = /[a-zA-Z0-9/-]/
+const identAnlautRule = /[a-zA-Z\-]/v
+const identInlautRule = /[a-zA-Z0-9\/\-]/v
 
 // let infixOperatorAnlautRule =
 //   /[\p{General_Category=Symbol}\p{General_Category=Punctuation}]/u
-const infixOperatorInlautRule = /\S/
+const infixOperatorInlautRule = /\S/v
 // let infixOperatorAuslautRule = infixOperatorAnlautRule
 
-const pathInlautRule = /[a-zA-Z0-9\-/.]/
+const pathInlautRule = /[a-zA-Z0-9\-\/.]/v
 
 export const signalingNan = Symbol("signaling-NaN")
 export type HyperReal = number | typeof signalingNan
@@ -175,7 +175,7 @@ private char(): string {
 }
 
 private tryComment(): void {
-	while (true) {
+	for (;;) {
 	if (this.tryWord("#{")) {
 		while (this.notPastEof() && this.peekChar() !== '}') {
 			if (this.peekChar() === '#')
@@ -194,7 +194,7 @@ private tryComment(): void {
 private tryWhitespace(): void {
 	while (this.notPastEof()) {
 		this.tryComment()
-		if (/\s/.test(this.peekChar())) {
+		if (/\s/v.test(this.peekChar())) {
 			this.i++
 			continue
 		}
@@ -203,12 +203,12 @@ private tryWhitespace(): void {
 }
 
 private uintNoWhiteSpace(): number | null {
-	if (!/[0-9]/.test(this.peekChar())) return null
+	if (!/[0-9]/v.test(this.peekChar())) return null
 	let n = 0
 	do {
 		n *= 10
-		n += parseInt(this.char())
-	} while (this.notPastEof() && /[0-9]/.test(this.peekChar()))
+		n += parseInt(this.char(), 10)
+	} while (this.notPastEof() && /[0-9]/v.test(this.peekChar()))
 	return n
 }
 
@@ -328,7 +328,7 @@ private exprNoInfix(): Instr[] {
 		insQueue.push({tag: InstrTag.native, span, code: this.stringLiteral("|]")})
 	} else if ("λ{".includes(this.peekChar())) {
 		this.lambda(insQueue)
-	} else if (/[0-9]/.test(this.peekChar())) {
+	} else if (/[0-9]/v.test(this.peekChar())) {
 		insQueue.push({tag: InstrTag.int, span, data: assertNonNull(this.uint())})
 	} else if (this.tryWord("@[")) {
 		insQueue.push({tag: InstrTag.array, span})
@@ -373,7 +373,7 @@ private exprNoInfix(): Instr[] {
 		insQueue.push({tag: InstrTag.use, span, name})
 	}
 
-	while (true) {
+	for (;;) {
 	span = this.i
 
 	// try parsing a function application, start with possible method name
@@ -384,7 +384,6 @@ private exprNoInfix(): Instr[] {
 
 	if (this.notPastEof() && "(λ{".includes(this.peekChar())) {
 		insQueue.unshift({tag: InstrTag.app, span, metName})
-		metName = null
 		let closingSpan = this.i
 		if (this.tryWord("("))
 			while (!this.tryWord(")")) {
@@ -439,7 +438,7 @@ private expr(): Instr[] {
 	// fully baked instruction sequences
 	let outputStack: Instr[][] = [first]
 	let operatorStack: {span:number, decl:InfixDecl}[] = []
-	while (true) {
+	for (;;) {
 		let span = this.i
 		let decl = find(chain(this.importedInfixes, this.exportedInfixes),
 			infixDecl => this.tryWord(infixDecl.opSequence))
@@ -451,7 +450,7 @@ private expr(): Instr[] {
 		// spill stack to output
 		while (operatorStack.length > 0) {
 			let tos = last(operatorStack).decl
-			let tosStrength = <number>tos.strength
+			let tosStrength = tos.strength as number
 			if (tosStrength < strength) break
 
 			// Handle associativity

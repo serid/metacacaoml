@@ -221,8 +221,8 @@ compile(): string {
 	} catch (e) {
 		if (!(e instanceof CompileError)) throw e
 		this.reportError(e)
-		if (e.cause !== undefined) throw e.cause
-		else throw e
+		if (e.cause !== undefined) throw e.cause as Error
+		throw e
 	}
 }
 }
@@ -250,17 +250,17 @@ function getToplevelSymbols0(qc: QueryCache, itemD: Digest<Toplevel>
 
 		let annotation = item.bs[0].type.arena
 		let className: string
-		switch (annotation[0].tag) {
-			case InstrTag.use:
-				className = annotation[0].name
-				break
-			case InstrTag.app:
-				assert(annotation[1].tag===InstrTag.use,
-					"1st parameter of a method shall be a class")
-				className = any(annotation[1]).name
-				break
-			default:
-				error("1st parameter of a method shall be a class")
+		switch (annotation[0].tag) { // oxlint-disable-line
+		case InstrTag.use:
+			className = annotation[0].name
+			break
+		case InstrTag.app:
+			assert(annotation[1].tag===InstrTag.use,
+				"1st parameter of a method shall be a class")
+			className = any(annotation[1]).name
+			break
+		default:
+			error("1st parameter of a method shall be a class")
 		}
 		return [className + "ᐅ" + item.name]
 	}

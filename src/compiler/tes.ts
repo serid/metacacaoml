@@ -1,4 +1,4 @@
-import { strictEval, toFixed, write } from './util.ts'
+import { indirectEval, toFixed, write } from './util.ts'
 
 import { Compiler, readPackageSourceFromFs, type PackageSource } from './compile.ts'
 
@@ -9,7 +9,7 @@ function test(src: PackageSource): void {
 	// write(`Obj: ${obj}`)
 	// write(`Src: ${src}\n`)
 	write(`Exec:`)
-	strictEval(obj)
+	indirectEval(obj)
 	write(`Test time: ${toFixed(performance.now()-t, 2)} ms`)
 }
 

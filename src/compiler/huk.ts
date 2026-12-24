@@ -34,8 +34,8 @@ export type TyckResult = {
 	newGlobals: NewGlobals | null,
 }
 
-function showType(ty: Type): string {
-	if (ty===undefined||ty===null) return String(ty)
+function showType(ty: Type | null): string {
+	if (ty === null) return String(ty)
 	switch (ty.tag) {
 	case "any":
 		return "any"
@@ -120,7 +120,7 @@ private mkSpan(): Span {
 private static invent(hint: string, taken: string[]): string {
 	while (taken.includes(hint)) {
 		let [_, alpha, num] =
-			hint.match(/(\D*)(\d*)/)!
+			/(\D*)(\d*)/v.exec(hint)!
 		let numstr = num===""?"0":parseInt(num,10)+1
 		hint = alpha + numstr
 	}
@@ -374,8 +374,12 @@ private instantiateEvar(direction: Dexterity, alpha: string, other: Type): void 
 		}
 		break
 	}
-	default:
+	case "any":
+	case "use":
 		this.ctx[ix] = {tag: "esolve", name: alpha, solution: other}
+		break
+	default:
+		nonExhaustiveMatch(other satisfies never)
 	}
 }
 
@@ -654,7 +658,7 @@ private check(ty: Type): void {
 // functions
 getItemNewGlobals(): NewGlobals {
 	let item = this.item
-	switch (item.tag) {
+	switch (item.tag) { // oxlint-disable-line
 	case ToplevelTag.fun: {
 		// normalize the function type
 		let normalParams = []
