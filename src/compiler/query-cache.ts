@@ -90,7 +90,12 @@ export function combineDigestsUnsafe(digests: Digest<any>[]): Digest<any> {
 	return bufferToBinaryString(buf)
 }
 
-type CacheRow = { reqCount: number, hitCount: number, map: ObjectMap<any> }
+type CacheEntry = { isException: boolean, value: any }
+type CacheRow = {
+	reqCount: number,
+	hitCount: number,
+	map: ObjectMap<CacheEntry>,
+}
 
 // Query names and CAS sorts are pre-declared in constructor parameter.
 // todo: persist cache and cas to disk. Requires including compiler code into Digest
@@ -108,7 +113,6 @@ export class QueryCache {
 	// and shall not be mutated.
 	// Does not protect against a reentrant call with same args as an already
 	// active call.
-	// todo: cache exceptions
 	// First key is queryName
 	private cache: ObjectMap<CacheRow> = mapNew()
 
@@ -164,13 +168,32 @@ export class QueryCache {
 		let key = argsD
 		row.reqCount++
 
-		if (!mapHasKey(map, key))
-			return map[key] = f(this, ...args)
+		let isException: boolean
+		let value: any
 
-		let value = map[key]
-		// write(`cache hit: ${query} ${binaryStringToSummary(key)}`)
-		row.hitCount++
-		return value
+		if (mapHasKey(map, key)) {
+			// On cache hit
+
+			row.hitCount++
+			let entry = map[key]
+			value = entry.value
+			isException = entry.isException
+			// write(`cache hit: ${query} ${binaryStringToSummary(key)}`)
+		} else {
+			try {
+				value = f(this, ...args)
+				isException = false
+			} catch (e) {
+				value = e
+				isException = true
+			}
+			map[key] = { isException, value }
+		}
+
+		if (isException)
+			throw value
+		else
+			return value
 	}
 
 	casAdd<A>(sort: string, x: A, label?: string): Digest<A> {
