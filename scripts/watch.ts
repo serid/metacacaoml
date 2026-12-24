@@ -21,7 +21,7 @@ async function waitFirstEvent(): Promise<void> {
 async function main(): Promise<void> {
 	for (;;) {
 		console.clear()
-		spawnSync("fish", ["--no-config", "check.fish"], { stdio: "inherit" })
+		spawnSync("fish", ["--no-config", "scripts/check.fish"], { stdio: "inherit" })
 
 		let p1 = rl.question("")
 		let p2 = waitFirstEvent()
