@@ -79,10 +79,13 @@ export function combineDigestsUnsafe(digests: Digest<any>[]): Digest<any> {
 
 	// Copy `digestLength` bytes of 0th element, then XOR remaining elements
 	// against the accumulator.
+	let buf0 = binaryStringToBuffer(digests[0])
+	if (buf0.length < digestLength) error("digest shorter than expected")
 	let buf = Buffer.allocUnsafe(digestLength)
-	binaryStringToBuffer(digests[0]).copy(buf, 0, digestLength)
+	buf0.copy(buf, 0, 0, digestLength)
 	for (let i = 1; i < digests.length; i++) {
 		let xb = binaryStringToBuffer(digests[i])
+		if (xb.length < digestLength) error("digest shorter than expected")
 		for (let j = 0; j < digestLength; ++j)
 			buf[j] ^= xb[j]
 	}

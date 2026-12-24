@@ -7,9 +7,10 @@ in
 			pkgs.nodejs
 			pkgs.bun
 			pkgs.deno
-			pkgs.typescript-go
+			pkgs.typescript
 			pkgs.oxlint
 
+			pkgs.npins
 			pkgs.expect
 		];
 	}
