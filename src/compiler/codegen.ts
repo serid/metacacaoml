@@ -136,7 +136,7 @@ private _expr(): string {
 	case InstrTag.endapp:
 	case InstrTag.endarrow:
 	case InstrTag.endarray:
-		unexpectedMatch(ins); break
+		unexpectedMatch(ins)
 	default:
 		nonExhaustiveMatch(ins satisfies never)
 	}

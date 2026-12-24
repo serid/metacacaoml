@@ -781,7 +781,7 @@ function showExpr0(arena: Instr[], boxI: [number], builder: string[]): void {
 	case InstrTag.endapp:
 	case InstrTag.endarrow:
 	case InstrTag.endarray:
-		unexpectedMatch(ins); break
+		unexpectedMatch(ins)
 	default:
 		nonExhaustiveMatch(ins satisfies never)
 	}

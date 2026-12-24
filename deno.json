@@ -26,6 +26,7 @@
 				, "ban-types"
 				, "no-process-global"
 				, "no-namespace"
+				, "no-fallthrough"
 				]
 		}
 	}

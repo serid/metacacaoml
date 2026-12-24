@@ -266,7 +266,6 @@ function getToplevelSymbols0(qc: QueryCache, itemD: Digest<Toplevel>
 	}
 	case ToplevelTag.typeexpr:
 		error("type expression cannot have toplevel symbols")
-		break // to please the linter
 	case ToplevelTag.infixdecl:
 		return []
 	default:
@@ -354,7 +353,7 @@ function jitCompileItem(qc: QueryCache,
 	}
 	case ToplevelTag.typeexpr:
 	case ToplevelTag.infixdecl:
-		unexpectedMatch(item); break
+		unexpectedMatch(item)
 	default:
 		nonExhaustiveMatch(item satisfies never)
 	}
@@ -401,7 +400,7 @@ function getItemNativeCode(qc: QueryCache,
 		return
 	case ToplevelTag.typeexpr:
 	case ToplevelTag.infixdecl:
-		unexpectedMatch(item); break
+		unexpectedMatch(item)
 	default:
 		nonExhaustiveMatch(item satisfies never)
 	}
@@ -504,7 +503,7 @@ function normalize0(qc: QueryCache,
 
 	let cgs = codegen(qc, _fixtures_, tyckResult.methodSymbolAt, tyExprD)
 	assertEq(mapKeys(cgs), ["_"])
-	let obj = `  "use strict";\n` + cgs._
+	let obj = `  "use strict";\n` + cgs["_"]
 	// write(`Normalization №${normalizationCount} Obj:\n${cgs._}\n`)
 
 	try {

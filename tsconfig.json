@@ -6,6 +6,9 @@
 		"target": "ESNext",
 		"verbatimModuleSyntax": true,
 		"lib": ["ESNext"],
-		"types": ["node"]
+		"types": ["node"],
+
+		"noFallthroughCasesInSwitch": true,
+		"noPropertyAccessFromIndexSignature": true,
 	}
 }

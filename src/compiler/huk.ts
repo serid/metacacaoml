@@ -584,7 +584,7 @@ private infer_(): Type {
 	case InstrTag.endapp:
 	case InstrTag.endarrow:
 	case InstrTag.endarray:
-		unexpectedMatch(ins); break
+		unexpectedMatch(ins)
 	default:
 		nonExhaustiveMatch(ins satisfies never)
 	}
@@ -640,7 +640,6 @@ private check(ty: Type): void {
 	case InstrTag.endarrow:
 	case InstrTag.endarray:
 		unexpectedMatch(ins)
-		break
 	default:
 		nonExhaustiveMatch(ins satisfies never)
 	}
