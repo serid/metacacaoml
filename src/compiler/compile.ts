@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { basename, join } from 'node:path'
 
-import { any, assert, assertEq, assertNonNull, chain, error, first, GeneratorFunction, map, mapGet, mapHasKey, mapInsert, mapKeys, mapNew, nextLast, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setMapKey, setSet, toFixed, toString, unexpectedMatch, unSingleton, write } from './util.ts'
+import { any, assert, assertEq, assertNonNull, chain, error, first, GeneratorFunction, map, mapEntries, mapFromEntries, mapGet, mapHasKey, mapInsert, mapKeys, mapNew, mapValues, nextLast, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setMapKey, setSet, toFixed, toString, unexpectedMatch, unSingleton, write } from './util.ts'
 
 import { toposort } from './algorithms.ts'
 import { codegen, rootCodegen } from './codegen.ts'
@@ -42,7 +42,7 @@ export async function readPackageSourceFromFs(rootPath: string): Promise<Package
 			path,
 			mod
 		}])
-		return { path: dirPath, entries: Object.fromEntries(chain(files1, directories1)) }
+		return { path: dirPath, entries: mapFromEntries(chain(files1, directories1)) }
 	})
 	return { name, rootMod }
 }
@@ -69,7 +69,7 @@ constructor(
 			insertFile: (entry: OsFile) => Digest<OsFile>,
 ): void {
 			let moduleFileDs: Digest<OsFile>[] = []
-			for (let entry of Object.values(m.entries)) {
+			for (let entry of mapValues(m.entries)) {
 				if (entry.tag === "module")
 					go(entry.mod, pathToFileDigest, pathToModuleFileDs, insertFile)
 				if (entry.tag !== "file") unexpectedMatch(entry.tag)
@@ -162,7 +162,7 @@ compile(): string {
 		// todo: make typechecking and codegen pure and independent of processing
 		// order. In final target code concatenation order matters for let
 		// definitions because they execute top down.
-		let fileDs = Object.entries(this.pathToFileDigest)
+		let fileDs = mapEntries(this.pathToFileDigest)
 		fileDs.sort((x, y) => x[0] < y[0] ? -1 : 1)
 		// todo: nested modules
 		for (let [_path, file] of fileDs) {
@@ -195,13 +195,13 @@ compile(): string {
 		// generated code
 		let globalSymbols: ObjectSet = mapNew()
 		let cgss: ObjectMap<string>[] = []
-		let ctxEdges = (itemD: Digest<Toplevel>) =>
-			Object.keys(mapGet(tyckResults, itemD).symbolicDependencies)
+		let codegenEdges = (itemD: Digest<Toplevel>) =>
+			mapKeys(mapGet(tyckResults, itemD).symbolicDependencies)
 				.map(symbol => {
 					let dependencyItemDigest = mapGet(symbolToItemDigest, symbol)
 					return itemDs.indexOf(dependencyItemDigest)
 				})
-		for (let itemD of toposort(itemDs, ctxEdges)) {
+		for (let itemD of toposort(itemDs, codegenEdges)) {
 			let tyckResult = mapGet(tyckResults, itemD)
 			if (tyckResult.newGlobals === null) continue
 
@@ -346,7 +346,7 @@ function jitCompileItem(qc: QueryCache,
 
 		// todo: codegen can pull set of dependency symbols itself by calling tyck
 		let codes = codegen(qc, dependencySymbols, tyckResult.methodSymbolAt, itemD)
-		for (let [symbol, code] of Object.entries(codes)) {
+		for (let [symbol, code] of mapEntries(codes)) {
 			mapInsert(result, symbol, jitCompileGeneratorStrict(["_fixtures_"], code))
 		}
 		return

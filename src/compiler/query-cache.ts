@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 
 import type { OsFile } from './compile.ts'
-import { error, mapGet, mapHasKey, mapInsertIfNotPresentP, mapNew, mapSize, todo, type ObjectMap } from './util.ts'
+import { error, mapEntries, mapGet, mapInsertIfNotPresentP, mapNew, mapSize, todo, type ObjectMap } from './util.ts'
 
 export type BinaryString = string
 // todo: newtype
@@ -174,11 +174,11 @@ export class QueryCache {
 		let isException: boolean
 		let value: any
 
-		if (mapHasKey(map, key)) {
+		let entry = map[key]
+		if (entry !== undefined) {
 			// On cache hit
 
 			row.hitCount++
-			let entry = map[key]
 			value = entry.value
 			isException = entry.isException
 			// write(`cache hit: ${query} ${binaryStringToSummary(key)}`)
@@ -223,7 +223,7 @@ export class QueryCache {
 	}
 
 	statistics(): string {
-		let j = Object.entries(this.cache).map(([queryName, row]) =>
+		let j = mapEntries(this.cache).map(([queryName, row]) =>
 			`  ${queryName} => ${row.reqCount} | ${row.hitCount} | ${mapSize(row.map)}`);
 		return `query name => query cache counts (requests | cache hits | saved entries):
 ${j.join("\n")}`

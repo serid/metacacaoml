@@ -1,4 +1,4 @@
-import { assert, assertDefined, assertEq, assertL, assertNonNull, chain, error, every, find, Fuel, last, makeFraction, mapGet, mapInPlace, nonExhaustiveMatch, range, toString, unexpectedMatch, unSingleton, view, type ObjectMap } from './util.ts'
+import { assert, assertDefined, assertEq, assertL, assertNonNull, chain, error, every, find, Fuel, last, makeFraction, mapGet, mapInPlace, mapValues, nonExhaustiveMatch, range, toString, unexpectedMatch, unSingleton, view, type ObjectMap } from './util.ts'
 
 import { isAcyclic } from './algorithms.ts'
 import { mangle } from './codegen.ts'
@@ -698,7 +698,7 @@ export function assertInfixImportAcyclicity0(qc: QueryCache,
 		pathToFileDigest: ObjectMap<Digest<File>>
 ): void {
 	// Compute a topological order induced by files importing one another
-	let fileDs = Object.values(pathToFileDigest)
+	let fileDs = mapValues(pathToFileDigest)
 	let edges = (fileD: Digest<File>) =>
 		resolveImports(qc, packageNameToPath, pathToFileDigest, fileD).map(
 			importPath => {

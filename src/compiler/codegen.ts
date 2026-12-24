@@ -1,4 +1,4 @@
-import { any, assertDefined, flatMap, join, last, mapGet, mapInsert, mapNew, nonExhaustiveMatch, setContains, unexpectedMatch, unSingleton, type ObjectMap, type ObjectSet } from './util.ts'
+import { any, assertDefined, flatMap, join, last, mapEntries, mapGet, mapInsert, mapNew, nonExhaustiveMatch, setContains, unexpectedMatch, unSingleton, type ObjectMap, type ObjectSet } from './util.ts'
 
 import { CompileError, getToplevelSymbol } from './compile.ts'
 import type { Digest, QueryCache } from './query-cache.ts'
@@ -246,7 +246,7 @@ function _nextLast_(g) {
 const _fixtures_ = Object.create(null)\n`
 	]
 
-	let toplevels = flatMap(flatMap(cgss, cgs => Object.entries(cgs)),
+	let toplevels = flatMap(flatMap(cgss, cgs => mapEntries(cgs)),
 		([symbol, code]) => ["_fixtures_.", symbol, " = _nextLast_(function*() {\n",
 			code, "}())\n"])
 	code.push(...toplevels)

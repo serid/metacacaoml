@@ -1,4 +1,4 @@
-import { any, assert, assertDefined, assertEq, assertL, assertNonNull, Dexterity, error, every, exceptionCauses, filter, findUniqueIndex, first, flipHands, join, map, mapGet, mapHasKey, mapInsert, mapMake, mapNew, nonExhaustiveMatch, prettyPrint, range, setSet, unexpectedMatch, view, write, zip, type ObjectMap, type ObjectSet } from './util.ts'
+import { any, assert, assertDefined, assertEq, assertL, assertNonNull, Dexterity, error, every, exceptionCauses, filter, findUniqueIndex, first, flipHands, join, map, mapGet, mapGetOrUndefined, mapInsert, mapMake, mapNew, nonExhaustiveMatch, prettyPrint, range, setSet, unexpectedMatch, view, write, zip, type ObjectMap, type ObjectSet } from './util.ts'
 
 import { CompileError, getToplevelSymbol, getToplevelSymbols, normalize, type SymbolToItemDigest } from './compile.ts'
 import type { Digest, QueryCache } from './query-cache.ts'
@@ -239,7 +239,7 @@ private static instantiate0(varMap: ObjectMap<string>, ty: Type): Type {
 			codomain: this.instantiate0(varMap, ty.codomain)
 		}
 	case "use": {
-		let name = varMap[ty.name]
+		let name = mapGetOrUndefined(varMap, ty.name)
 		if (name === undefined) return ty
 		return mkEUse(name)
 	}
@@ -450,9 +450,9 @@ private subtypeUi(ty1: Type, ty2: Type): void {
 private getGlobalAndInstantiate(symbol: string, msg: string): Type {
 	setSet(this.symbolicDependencies, symbol)
 
-	if (!mapHasKey(this.symbolToItemDigest, symbol))
+	let dependencyItemDigest = mapGetOrUndefined(this.symbolToItemDigest, symbol)
+	if (dependencyItemDigest === undefined)
 		error(msg)
-	let dependencyItemDigest = mapGet(this.symbolToItemDigest, symbol)
 
 	let newGlobals = getItemNewGlobals(
 		this.qc, this.symbolToItemDigestD, dependencyItemDigest)

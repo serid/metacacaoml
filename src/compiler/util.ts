@@ -113,7 +113,7 @@ export function deepEqual<A>(x: A, y: A): boolean {
 
 export type ArrayMap<A> = Array<A>
 
-export interface ObjectMap<A> { [k: string]: A }
+export interface ObjectMap<A> { [k: string]: A | undefined }
 
 export function mapNew<A>(): ObjectMap<A> {
 	return Object.create(null)
@@ -149,7 +149,8 @@ export function mapInsertIfNotPresent<A>(
 export function mapInsertIfNotPresentP<A>(
 		o: ObjectMap<A>, key: string | number, producer: () => A): A {
 	assert(["string","number"].includes(typeof key))
-	if (mapHasKey(o, key)) return o[key]
+	let value = mapGetOrUndefined(o, key)
+	if (value !== undefined) return value
 	return o[key] = producer()
 }
 
@@ -159,7 +160,13 @@ export function mapSet<A>(o: ObjectMap<A>, key: string | number, value: A): void
 }
 
 export function mapGet<A>(o: ObjectMap<A>, key: string | number): A {
-	assert(mapHasKey(o, key), "key not present: "+key)
+	let value = mapGetOrUndefined(o, key)
+	if (value === undefined) error("key not present: "+key)
+	return value
+}
+
+export function mapGetOrUndefined<A>(o: ObjectMap<A>, key: string | number
+): A | undefined {
 	return o[key]
 }
 
@@ -181,8 +188,20 @@ export function mapUnion<A>(o1: ObjectMap<A>, o2: ObjectMap<A>): ObjectMap<A> {
 	return mapMake({ ...o1, ...o2 })
 }
 
+export function mapFromEntries<A>(es: Iterable<[string, A]>): ObjectMap<A> {
+	return Object.fromEntries(es)
+}
+
 export function mapKeys<A>(o: ObjectMap<A>): string[] {
 	return Object.keys(o)
+}
+
+export function mapValues<A>(o: ObjectMap<A>): A[] {
+	return Object.values(o) as any
+}
+
+export function mapEntries<A>(o: ObjectMap<A>): [string, A][] {
+	return Object.entries(o) as any
 }
 
 export function mapSize<A>(o: ObjectMap<A>): number {
@@ -193,26 +212,26 @@ export function mapSize<A>(o: ObjectMap<A>): number {
 
 // create a projection of a map that has all same entries with
 // values filtered and transformed by f
-export function mapFilterMapProjection<A, B>(o: ObjectMap<A>, f: (name: string, code: A) => B | null): ObjectMap<B> {
-	return <any>(new Proxy(o, {
-		get(target, key: string, _receiver): B | undefined {
-			let value = Reflect.get(target, key)
-			if (value === undefined) return undefined
-			let out = f(key, value)
-			if (out === null) error(key + " is nullish")
-			return out
-		},
+// export function mapFilterMapProjection<A, B>(o: ObjectMap<A>, f: (name: string, code: A) => B | null): ObjectMap<B> {
+// 	return <any>(new Proxy(o, {
+// 		get(target, key: string, _receiver): B | undefined {
+// 			let value = Reflect.get(target, key)
+// 			if (value === undefined) return undefined
+// 			let out = f(key, value)
+// 			if (out === null) error(key + " is nullish")
+// 			return out
+// 		},
 
-		ownKeys(target): string[] {
-			return [...filterMap(Object.entries(target), ([k,v])=>f(k,v)===null?null:k)]
-		}
-	}))
-}
+// 		ownKeys(target): string[] {
+// 			return [...filterMap(Object.entries(target), ([k,v])=>f(k,v)===null?null:k)]
+// 		}
+// 	}))
+// }
 
 export function mapMap<A, B>(o: ObjectMap<A>, f: (_: A) => B): ObjectMap<B> {
 	let out: ObjectMap<B> = mapNew()
 	for (let k in o) {
-		out[k] = f(o[k])
+		out[k] = f(o[k]!)
 	}
 	return out
 }
