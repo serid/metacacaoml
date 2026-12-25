@@ -17,7 +17,7 @@ export async function foldDirectory<A>(dirPath: string,
 		} else if (entry.isFile() || entry.isSymbolicLink()) {
 			files.push(readFile(path, "utf-8").then(text => [path, name, text]))
 		} else
-			error("unexpected type: " + path)
+			error(`unexpected filesystem item type: ${path}`)
 	}
 
 	// recursive tasks are already spawned, does not matter which group is awaited first

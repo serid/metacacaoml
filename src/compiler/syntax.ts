@@ -508,7 +508,7 @@ private toplevel(): Toplevel {
 			let c = 0
 			while (!this.tryWord(")")) {
 				fields.push({
-					name: "_" + c++,
+					name: `_${c++}`,
 					type: this.type()
 				})
 			}

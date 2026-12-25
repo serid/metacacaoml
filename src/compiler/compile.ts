@@ -129,7 +129,7 @@ private reportError(e: CompileError): void {
 
 	let lineNumber = 1
 	for (let i of range(offset)) if (text[i] === "\n") lineNumber++
-	let lineNumberString = lineNumber + " | "
+	let lineNumberString = `${lineNumber} | `
 
 	// line begins after either line feed or -1
 	let lineStart = text.lastIndexOf("\n", offset) + 1
@@ -213,7 +213,7 @@ compile(): string {
 			cgss.push(cgs)
 		}
 
-		this.log(`normalizations count: ` + normalizationCount)
+		this.log(`normalizations count: ${normalizationCount}`)
 		this.log(`${digestAlgorithm} hashing time:`, toFixed(digestTiming, 2), `ms`)
 		this.log(this.qc.statistics())
 		this.log(`cache + CAS serial bytecount:`, Buffer.from(this.qc.dump(), "utf-8").byteLength)
@@ -236,9 +236,9 @@ function getToplevelSymbols0(qc: QueryCache, itemD: Digest<Toplevel>
 		return [item.name]
 	case ToplevelTag.cls: {
 		let symbol = item.name
-		let symbols = [symbol, symbol+"ᐅelim"]
+		let symbols = [symbol, `${symbol}ᐅelim`]
 		for (let cons of item.conss)
-			symbols.push(symbol+"ᐅ"+cons.name)
+			symbols.push(`${symbol}ᐅ${cons.name}`)
 		return symbols
 	}
 	case ToplevelTag._let:
@@ -262,7 +262,7 @@ function getToplevelSymbols0(qc: QueryCache, itemD: Digest<Toplevel>
 		default:
 			error("1st parameter of a method shall be a class")
 		}
-		return [className + "ᐅ" + item.name]
+		return [`${className}ᐅ${item.name}`]
 	}
 	case ToplevelTag.typeexpr:
 		error("type expression cannot have toplevel symbols")
@@ -327,7 +327,7 @@ function generatorFlavoredKCombinator<A>(x: A): (_: any) => Generator<never, A, 
 type UnboundFixture = (_fixtures_: ObjectMap<any>) => Generator<never, any, any>
 
 export function jitCompileGeneratorStrict(params: string[], code: string): Function {
-	return new GeneratorFunction(...params, `  "use strict";\n` + code)
+	return new GeneratorFunction(...params, `  "use strict";\n${code}`)
 }
 
 // Codegen and JIT compile an item into a function parametrized by global object _fixtures_.
@@ -503,7 +503,7 @@ function normalize0(qc: QueryCache,
 
 	let cgs = codegen(qc, _fixtures_, tyckResult.methodSymbolAt, tyExprD)
 	assertEq(mapKeys(cgs), ["_"])
-	let obj = `  "use strict";\n` + cgs["_"]
+	let obj = `  "use strict";\n${cgs["_"]}`
 	// write(`Normalization №${normalizationCount} Obj:\n${cgs._}\n`)
 
 	try {

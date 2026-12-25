@@ -9,7 +9,7 @@ export function mangle(path: string): string {
 	// characters found using shapecatcher.com
 	path = path.replaceAll("/", "ᐅ")
 	path = path.replaceAll("-", "ᜭ")
-	if (["let"].includes(path)) path = "Ξ"+path
+	if (["let"].includes(path)) path = `Ξ${path}`
 	return path
 }
 
@@ -48,7 +48,7 @@ private stepIns(): Instr {
 }
 
 private alloc(): string {
-	return "_" + this.nextVar++
+	return `_${this.nextVar++}`
 }
 
 private unshiftCode(): string {
@@ -89,7 +89,7 @@ private _expr(): string {
 	case InstrTag.use: {
 		let name = ins.name
 		return setContains(this.globalSymbols, name) ?
-			"_fixtures_."+name : name
+			`_fixtures_.${name}` : name
 	}
 	case InstrTag.array: {
 		let ixs: string[] = []
@@ -107,7 +107,7 @@ private _expr(): string {
 
 		// For methods, fetch full name produced by tyck, otherwise the fun is first expression
 		let fun = ins.metName !== null ?
-			"_fixtures_."+mapGet(this.insLocationToMethodName, insLocation) :
+			`_fixtures_.${mapGet(this.insLocationToMethodName, insLocation)}` :
 			ixs.shift()
 
 		let genIx = this.emitSsa(`${fun}(${ixs.join(", ")});\n`)
@@ -171,17 +171,17 @@ codegen(): ObjectMap<string> {
 			this.pushCode(
 				`return (function*(${bs}) {
 	return {tag: Symbol.for("${c.name}"), ${bs}}\n})\n`)
-			let as = join(ps.map(x=>"self."+x))
+			let as = join(ps.map(x=>`self.${x}`))
 			//todo: eliminate yield*
 			elimCode.push(
 				`  case Symbol.for("${c.name}"): return yield* ${c.name}(${as});\n`)
-			mapInsert(toplevels, item.name+"ᐅ"+c.name, this.unshiftCode())
+			mapInsert(toplevels, `${item.name}ᐅ${c.name}`, this.unshiftCode())
 		}
 		elimCode.push(
 			`  default: throw new Error("nonexhaustive: "` +
 			` + self.tag.description)\n` +
 			`}\n})\n`)
-		mapInsert(toplevels, item.name+"ᐅelim", elimCode.join(""))
+		mapInsert(toplevels, `${item.name}ᐅelim`, elimCode.join(""))
 		break
 	}
 	case ToplevelTag._let: {

@@ -24,7 +24,7 @@ export function binaryStringToBase64(bs: BinaryString): string {
 }
 
 export function binaryStringToSummary(bs: BinaryString): string {
-	return binaryStringToBase64(bs).substring(0, 4) + "..."
+	return `${binaryStringToBase64(bs).substring(0, 4)}...`
 }
 
 // A digest is a hash used as a compressed representation of data, suitable for

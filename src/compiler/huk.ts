@@ -42,11 +42,11 @@ function showType(ty: Type | null): string {
 	case "use":
 		return ty.name
 	case "euse":
-		return "?" + ty.name
+		return `?${ty.name}`
 	case "cons":
 		return `${ty.fullName}(${ty.args.map(showType).join(" ")})`
 	case "arrow":
-		return `[${ty.domain.map(showType).join(" ")}]` + showType(ty.codomain)
+		return `[${ty.domain.map(showType).join(" ")}]${showType(ty.codomain)}`
 	default:
 		return prettyPrint(ty)
 	}
@@ -146,7 +146,7 @@ private pushTyping(s: string): void {
 }
 
 private pushCtx(): void {
-	this.pushTyping("\x1b[33m" + this.showCtx() + "\x1b[0m")
+	this.pushTyping(`\x1b[33m${this.showCtx()}\x1b[0m`)
 }
 
 private enterTyping(s: string): void {
@@ -542,7 +542,7 @@ private infer_(): Type {
 			let receiver = this.infer()
 			assertEq(receiver.tag, "cons")
 
-			let methodSymbol = any(receiver).fullName+"ᐅ"+ins.metName
+			let methodSymbol = `${any(receiver).fullName}ᐅ${ins.metName}`
 			mapInsert(this.methodSymbolAt, insLocation, methodSymbol)
 
 			fty = this.getGlobalAndInstantiate(methodSymbol, "method not found")
@@ -558,8 +558,8 @@ private infer_(): Type {
 			// substitute each parameter since context grows in information as we check arguments
 			par = this.substitute(par)
 			let ins = this.nextIns()
-			assertL(ins.tag !== InstrTag.endapp, () => "expected argument of type " +
-				showType(par))
+			assertL(ins.tag !== InstrTag.endapp, () =>
+				`expected argument of type ${showType(par)}`)
 			this.check(par)
 		}
 
@@ -726,7 +726,7 @@ private tyck_(): NewGlobals | null {
 			args:item.gs.map(mkUse)
 		}
 		for (let c of normalConss) {
-			let name = symbol+"ᐅ"+c.name
+			let name = `${symbol}ᐅ${c.name}`
 			mapInsert(newGlobals, name, {
 				gs: item.gs,
 				ty: {tag: "arrow", domain: c.fields, codomain: self}
@@ -738,7 +738,7 @@ private tyck_(): NewGlobals | null {
 			codomain: mkUse(ret)
 		})
 		))
-		mapInsert(newGlobals, symbol+"ᐅelim", {
+		mapInsert(newGlobals, `${symbol}ᐅelim`, {
 			gs: item.gs.concat([ret]),
 			ty: {tag: "arrow", domain, codomain: mkUse(ret)}
 		})
@@ -776,7 +776,7 @@ private tyck_(): NewGlobals | null {
 			assertEq(item.annots[0].name, "Fails")
 			try {
 				this.check(codomain)
-				error("expected error: "+expected)
+				error(`expected error: ${expected}`)
 			} catch (e) {
 				if (!(e instanceof Error)) error("expected an `Error` instance")
 				// If none of error messages match expectation, report discrepancy

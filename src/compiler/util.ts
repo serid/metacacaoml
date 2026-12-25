@@ -32,7 +32,7 @@ export function assertNonNull<A>(x: A | null, e = "unexpected null"): A {
 }
 
 export function todo(msg?: string): never {
-	error(msg === undefined ? "unimplemented" : "todo: " + msg)
+	error(msg === undefined ? "unimplemented" : `todo: ${msg}`)
 }
 
 export function typeof2(o: any): string {
@@ -51,7 +51,7 @@ export function* range(a: number, b?: number, step = 1): Iterable<number> {
 
 export function prettyPrint(o: any): string {
 	if (typeof o === "string")
-		return '"' + o + '"'
+		return `"${o}"`
 	return toString(o)
 }
 
@@ -62,10 +62,10 @@ export function toString(o: any): string {
 		return "undefined"
 	if (Array.isArray(o)) {
 		if (o.length === 0) return "[]"
-		let r = "[" + prettyPrint(o[0])
+		let r = `[${prettyPrint(o[0])}`
 		for (let x of view(o, 1, o.length))
-			r += ", " + prettyPrint(x)
-		return r + "]"
+			r += `, ${prettyPrint(x)}`
+		return `${r}]`
 	}
 	if (typeof o === "object") {
 		let entries = Object.entries(o)
@@ -73,7 +73,7 @@ export function toString(o: any): string {
 		let r = `{ ${entries[0][0]}: ${prettyPrint(entries[0][1])}`
 		for (let [key, value] of view(entries, 1))
 			r += `, ${key}: ${prettyPrint(value)}`
-		return r + " }"
+		return `${r} }`
 	}
 	return o.toString()
 }
@@ -88,11 +88,11 @@ export function dbg<A>(o: A): A {
 }
 
 export function unexpectedMatch(o: any): never {
-	error("unexpected variant: " + prettyPrint(o))
+	error(`unexpected variant: ${prettyPrint(o)}`)
 }
 
 export function nonExhaustiveMatch(o: any): never {
-	error("unhandled variant: " + prettyPrint(o))
+	error(`unhandled variant: ${prettyPrint(o)}`)
 }
 
 
@@ -130,7 +130,7 @@ export function mapHasKey<A>(o: ObjectMap<A>, key: string | number): boolean {
 export function mapInsert<A>(
 		o: ObjectMap<A>, key: string | number, value: A): void {
 	assert(["string","number"].includes(typeof key))
-	assert(!mapHasKey(o, key), "key already present: "+key)
+	assert(!mapHasKey(o, key), `key already present: ${key}`)
 	o[key] = value
 }
 
@@ -155,7 +155,7 @@ export function mapSet<A>(o: ObjectMap<A>, key: string | number, value: A): void
 
 export function mapGet<A>(o: ObjectMap<A>, key: string | number): A {
 	let value = mapGetOrUndefined(o, key)
-	if (value === undefined) error("key not present: "+key)
+	if (value === undefined) error(`key not present: ${key}`)
 	return value
 }
 
@@ -165,7 +165,7 @@ export function mapGetOrUndefined<A>(o: ObjectMap<A>, key: string | number
 }
 
 export function mapRemove<A>(o: ObjectMap<A>, key: string | number): void {
-	assert(mapHasKey(o, key), "key not present: "+key)
+	assert(mapHasKey(o, key), `key not present: ${key}`)
 	delete o[key]
 }
 

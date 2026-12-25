@@ -55,7 +55,7 @@
 		"eslint/prefer-object-spread": "warn",
 		"eslint/prefer-regex-literals": "warn",
 		"eslint/prefer-rest-params": "warn",
-		// "eslint/prefer-template": "warn",
+		"eslint/prefer-template": "warn",
 		"eslint/preserve-caught-error": "warn",
 		"eslint/radix": "warn",
 		"eslint/require-unicode-regexp": "warn",
