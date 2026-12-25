@@ -4,7 +4,7 @@
 		"test": "bun src/compiler/tes.ts",
 		"check": "fish --no-config scripts/check.fish",
 		"lint": "fish --no-config scripts/format.fish; oxlint -c oxlintrc.jsonc; deno lint",
-		"pre-commit": "fish --no-config scripts/format.fish; fish --no-config scripts/check.fish"
+		"pre-commit": "fish --no-config scripts/pre-commit.fish"
 	},
 
 	"dependencies": {

@@ -19,7 +19,13 @@ function oxlint_exit_handler --on-process-exit $oxlint_pid
 end
 
 unbuffer deno lint -q &> $tdir/denolint-out.txt & set denolint_pid $last_pid
+function denolint_exit_handler --on-process-exit $denolint_pid
+	set -g denolint_status $argv[3]
+end
 unbuffer bun src/compiler/tes.ts &> $tdir/tests-out.txt & set tests_pid $last_pid
+function tests_exit_handler --on-process-exit $tests_pid
+	set -g tests_status $argv[3]
+end
 
 wait $tsc_pid
 wait $oxlint_pid
@@ -31,5 +37,9 @@ if test $oxlint_status -gt 0; cat $tdir/oxlint-out.txt; end
 cat $tdir/denolint-out.txt
 wait $tests_pid
 cat $tdir/tests-out.txt
+if test $oxlint_status -gt 0; cleanup; exit $oxlint_status; end
+if test $denolint_status -gt 0; cleanup; exit $denolint_status; end
+if test $tests_status -gt 0; cleanup; exit $tests_status; end
 
 cleanup
+# exit 0

@@ -28,7 +28,11 @@ let -tuple-of-stuffs: make-tuple-type(@[Int String Bool].sorted(compareTypes)) =
 
 fun main(): Iota =
 let(@[1 2 3]) λarray.
-write(array);
 let(Array/to-Iter(array)) λiterator.
 let(iterator.map(Int/increment)) λincremented.
-write(incremented.to-Array())
+let(incremented.to-Array()) λincremented-arr.
+let(@[2 3 4]) λexpected.
+incremented-arr.eq(expected Int/eq).then()
+{ . write("✅ comparison success") }
+{ . write("❌ comparison failed"); write(incremented-arr); write(expected);
+	error("test error") }

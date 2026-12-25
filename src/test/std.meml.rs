@@ -30,6 +30,12 @@ fun .then('A b:Bool onTrue:[]A onFalse:[]A): A =
 	Bool/elim(b onFalse onTrue)
 fun .choose('A b:Bool onTrue:A onFalse:A): A =
 	Bool/elim(b) { . onFalse } { . onTrue }
+fun .and(x:Bool y:[]Bool): Bool =
+	x.then(y Bool/False)
+fun .or(x:Bool y:[]Bool): Bool =
+	x.then(Bool/True y)
+fun .if(x:Bool onTrue:[]Iota): Iota =
+	x.then(onTrue Iota/Iota)
 
 class Ordering
 | Lt()
@@ -59,8 +65,8 @@ infix at 50. "<=" = ".le"
 infix at 50. ">" = ".gt"
 infix at 50. ">=" = ".ge"
 
-#infix left at 25. "&&" = ".and"
-#infix left at 20. "||" = ".or"
+infix left at 25. "&&" = ".and"
+infix left at 20. "||" = ".or"
 
 infix right at .0 ";" = "seq"
 infix right at .0 "as" = "let"
@@ -145,11 +151,37 @@ fun .unsnoc('A xs:Array(A)): Option(Pair(Array(A) A)) =
 	xs.init().map λ init.
 	(init xs.last().unwrap())
 
+fun .eq('A 'B xs:Array(A) ys:Array(B) cmp:[A B]Bool): Bool =
+	(xs.length() == ys.length()).then()
+	{ . xs.to-Iter().zip(ys.to-Iter()).all λ pair . cmp(pair.fst() pair.snd()) }
+	{ . Bool/False() }
+
 class Iter 'A
 | New([]Option(A))
 end
 fun .unpack('A i:Iter(A)): []Option(A) =
 	Iter/elim(i id)
+fun .map('A 'B i:Iter(A) f:[A]B): Iter(B) =
+	Iter/New λ .
+	Option/elim(i.unpack()())
+	{ . Option/None() }
+	{ x. Option/Some(f(x)) }
+fun .foldl('A 'B xs:Iter(A) acc:B comb:[B A]B): B =
+	Option/elim(xs.unpack()())
+	{ . acc }
+	{ x. xs.foldl(comb(acc x) comb) }
+fun .foldr-lazy('A 'B xs:Iter(A) acc:B comb:[A []B]B): B =
+	Option/elim(xs.unpack()())
+	{ . acc }
+	{ x. comb(x) λ . xs.foldr-lazy(acc comb) }
+fun .zip('A 'B xs:Iter(A) ys:Iter(B)): Iter(Pair(A B)) =
+	Iter/New λ .
+	xs.unpack()().bind λ x.
+	ys.unpack()().bind λ y.
+		Option/Some((x y))
+fun .all('A xs:Iter(A) p:[A]Bool): Bool =
+	xs.map(p).foldr-lazy(Bool/True() Bool/and)
+
 fun .for-each('A i:Iter(A) f:[A]Iota): Iota = Option/elim(i.unpack()())
 	{ . Iota/Iota() }
 	{ x. f(x); i.for-each(f) }
@@ -167,11 +199,6 @@ fun .to-Iter('A xs:Array(A)): Iter(A) =
 	{ . Option/None() }
 	{ . xs.get(iv) as λ elem.
 		i.set(iv.increment()); Option/Some(elem) }
-fun .map('A 'B i:Iter(A) f:[A]B): Iter(B) =
-	Iter/New λ .
-	Option/elim(i.unpack()())
-	{ . Option/None() }
-	{ x. Option/Some(f(x)) }
 
 axiom Type
 fun .name(t:Type): String = native[|t.fullName|]
