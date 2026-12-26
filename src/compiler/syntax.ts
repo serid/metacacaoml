@@ -1,7 +1,7 @@
-import { assert, assertDeepEq, assertDefined, assertNonNull, chain, every, Fuel, last, makeFraction, mapGet, mapInPlace, mapValues, nonExhaustiveMatch, range, toString, unexpectedMatch, unSingleton, view, type ObjectMap } from './util.ts'
+import { assert, assertDeepEq, assertDefined, assertNonNull, chain, every, first, Fuel, last, makeFraction, mapGet, mapInPlace, mapValues, nonExhaustiveMatch, range, toString, unexpectedMatch, unSingleton, view, type ObjectMap } from './util.ts'
 
 import { fail } from 'node:assert/strict'
-import { isAcyclic } from './algorithms.ts'
+import { findCycle, findShortestCycle } from './algorithms.ts'
 import { mangle } from './codegen.ts'
 import { CompileError, resolveModPath, type OsFile } from './compile.ts'
 import type { CtxItem } from './huk.ts'
@@ -697,17 +697,26 @@ export function assertInfixImportAcyclicity0(qc: QueryCache,
 		packageNameToPath: ObjectMap<string>,
 		pathToFileDigest: ObjectMap<Digest<OsFile>>
 ): void {
-	// Compute a topological order induced by files importing one another
+	// Build a graph induced by files importing operators from one another.
 	let fileDs = mapValues(pathToFileDigest)
-	let edges = (fileD: Digest<File>) =>
-		resolveImports(qc, packageNameToPath, pathToFileDigest, fileD).map(
+	let adj = fileDs.map(fileD =>
+		new Uint16Array(resolveImports(qc, packageNameToPath, pathToFileDigest, fileD).map(
 			importPath => {
 				let ix = fileDs.indexOf(importPath.resolvedFileD)
 				assert(ix !== -1)
 				return ix
-			})
-	if (!isAcyclic(fileDs, edges)) fail("Some infix imports form a cycle. "
-		+ "That's all I know!")
+			})))
+
+	// Run DFS to quickly check if there are any cycles
+	// oxlint-disable-next-line yoda
+	if (null === findCycle(adj.length, v => adj[v]!))
+		return
+
+	// Run slower BFS to find shortest cycle
+	let cycle = assertNonNull(findShortestCycle(adj))
+	let cycle1 = cycle.map(i => qc.casGet<OsFile>("file", fileDs[i]).path)
+	cycle1.push(first(cycle1))
+	fail(`Cycle detected in importing infix operators: ${(cycle1.join(" -> "))}`)
 }
 
 export function assertInfixImportAcyclicity(qc: QueryCache,
