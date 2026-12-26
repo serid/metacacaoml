@@ -1,14 +1,10 @@
-import { deepStrictEqual, notStrictEqual, ok, strictEqual } from 'node:assert/strict'
+import { deepStrictEqual, fail, notStrictEqual, ok, strictEqual } from 'node:assert/strict'
 
 export function noop(): void { }
 export function identity<A>(x: A): A { return x }
 
 export function any(x: any): any {
 	return x
-}
-
-export function error(e?: string): never {
-	throw new Error(e)
 }
 
 // oxlint-disable no-unnecessary-condition
@@ -55,7 +51,7 @@ export const assertNull:
 	ASSERTIONS ? assertNull0 : noop
 
 export function todo(msg?: string): never {
-	error(msg === undefined ? "unimplemented" : `todo: ${msg}`)
+	fail(msg === undefined ? "unimplemented" : `todo: ${msg}`)
 }
 
 export function typeof2(o: any): string {
@@ -111,11 +107,11 @@ export function dbg<A>(o: A): A {
 }
 
 export function unexpectedMatch(o: any): never {
-	error(`unexpected variant: ${prettyPrint(o)}`)
+	fail(`unexpected variant: ${prettyPrint(o)}`)
 }
 
 export function nonExhaustiveMatch(o: any): never {
-	error(`unhandled variant: ${prettyPrint(o)}`)
+	fail(`unhandled variant: ${prettyPrint(o)}`)
 }
 
 
@@ -178,7 +174,7 @@ export function mapSet<A>(o: ObjectMap<A>, key: string | number, value: A): void
 
 export function mapGet<A>(o: ObjectMap<A>, key: string | number): A {
 	let value = mapGetOrUndefined(o, key)
-	if (value === undefined) error(`key not present: ${key}`)
+	if (value === undefined) fail(`key not present: ${key}`)
 	return value
 }
 
@@ -235,7 +231,7 @@ export function mapSize<A>(o: ObjectMap<A>): number {
 //       let value = Reflect.get(target, key)
 //       if (value === undefined) return undefined
 //       let out = f(key, value)
-//       if (out === null) error(key + " is nullish")
+//       if (out === null) fail(key + " is nullish")
 //       return out
 //     },
 
@@ -303,7 +299,7 @@ export function nextLast<A, TReturn, Next>(
 	g: Generator<A, TReturn, Next>, ...value: [] | [Next]): TReturn {
 	let iteratorResult = g.next(...value)
 	if (iteratorResult.done === undefined || !iteratorResult.done)
-		error("expected last")
+		fail("expected last")
 	return iteratorResult.value
 }
 
@@ -311,7 +307,7 @@ export function getOne<A, TReturn, Next>(
 	g: Generator<A, TReturn, Next>, ...value: [] | [Next]): A {
 	let iteratorResult = g.next(...value)
 	if (iteratorResult.done === undefined || iteratorResult.done)
-		error("expected value")
+		fail("expected value")
 	return iteratorResult.value
 }
 
@@ -378,7 +374,7 @@ export function findUniqueIndex<A>(
 	if (ri === -1)
 		return ri
 	for (let x of view(xs, ri + 1))
-		if (f(x)) error("not unique")
+		if (f(x)) fail("not unique")
 	return ri
 }
 
@@ -457,7 +453,7 @@ export function mapInPlace(xs: any[], f: (_: any) => any): void {
 export function* exceptionCauses(e: Error): Generator<Error> {
 	yield e
 	for (let c: any = e.cause; c !== undefined; c = c.cause) {
-		if (!(c instanceof Error)) error("expected an `Error` instance")
+		if (!(c instanceof Error)) fail("expected an `Error` instance")
 		yield c
 	}
 }
@@ -489,13 +485,13 @@ export class LateInit<T> {
 
 	get(): T {
 		if (this.value === null)
-			error("value not set yet")
+			fail("value not set yet")
 		return this.value
 	}
 
 	set(value: T): void {
 		if (this.value !== null)
-			error("value already set")
+			fail("value already set")
 		this.value = value
 	}
 
@@ -508,7 +504,7 @@ export class Fuel {
 	constructor(private x: number = 3000) {}
 
 	step(): void {
-		if (--this.x === 0) error("all out of fuel")
+		if (--this.x === 0) fail("all out of fuel")
 	}
 }
 

@@ -1,7 +1,7 @@
+import { fail } from 'node:assert/strict'
 import { opendir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { error } from './util.ts'
 
 export async function foldDirectory<A>(dirPath: string,
 	// dirPath, [filePath, fileName, its text], then [dirPath, dirName, subfold result]
@@ -17,7 +17,7 @@ export async function foldDirectory<A>(dirPath: string,
 		} else if (entry.isFile() || entry.isSymbolicLink()) {
 			files.push(readFile(path, "utf-8").then(text => [path, name, text]))
 		} else
-			error(`unexpected filesystem item type: ${path}`)
+			fail(`unexpected filesystem item type: ${path}`)
 	}
 
 	// recursive tasks are already spawned, does not matter which group is awaited first

@@ -1,8 +1,9 @@
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 
+import { fail } from 'node:assert/strict'
 import type { OsFile } from './compile.ts'
-import { error, mapEntries, mapGet, mapInsertIfNotPresentP, mapNew, mapSize, todo, type ObjectMap } from './util.ts'
+import { mapEntries, mapGet, mapInsertIfNotPresentP, mapNew, mapSize, todo, type ObjectMap } from './util.ts'
 
 export type BinaryString = string
 // todo: newtype
@@ -74,18 +75,18 @@ export function digest(o: any, sort?: string): BinaryString {
 // Only safe to use when all digests in `digests` come from different sorts
 // whose sets of JS values don't intersect as interpreted by `digest`.
 export function combineDigestsUnsafe(digests: Digest<any>[]): Digest<any> {
-	if (digests.length === 0) error("expected at least 1 element")
+	if (digests.length === 0) fail("expected at least 1 element")
 	if (digests.length === 1) return digests[0]
 
 	// Copy `digestLength` bytes of 0th element, then XOR remaining elements
 	// against the accumulator.
 	let buf0 = binaryStringToBuffer(digests[0])
-	if (buf0.length < digestLength) error("digest shorter than expected")
+	if (buf0.length < digestLength) fail("digest shorter than expected")
 	let buf = Buffer.allocUnsafe(digestLength)
 	buf0.copy(buf, 0, 0, digestLength)
 	for (let i = 1; i < digests.length; i++) {
 		let xb = binaryStringToBuffer(digests[i])
-		if (xb.length < digestLength) error("digest shorter than expected")
+		if (xb.length < digestLength) fail("digest shorter than expected")
 		for (let j = 0; j < digestLength; ++j)
 			buf[j] ^= xb[j]
 	}

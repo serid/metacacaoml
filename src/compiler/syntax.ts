@@ -1,5 +1,6 @@
-import { assert, assertDeepEq, assertDefined, assertNonNull, chain, error, every, Fuel, last, makeFraction, mapGet, mapInPlace, mapValues, nonExhaustiveMatch, range, toString, unexpectedMatch, unSingleton, view, type ObjectMap } from './util.ts'
+import { assert, assertDeepEq, assertDefined, assertNonNull, chain, every, Fuel, last, makeFraction, mapGet, mapInPlace, mapValues, nonExhaustiveMatch, range, toString, unexpectedMatch, unSingleton, view, type ObjectMap } from './util.ts'
 
+import { fail } from 'node:assert/strict'
 import { isAcyclic } from './algorithms.ts'
 import { mangle } from './codegen.ts'
 import { CompileError, resolveModPath, type OsFile } from './compile.ts'
@@ -14,7 +15,7 @@ function isPrefix(s: string, i: number, w: string): boolean {
 }
 
 function unsignalNaN(x: HyperReal, message: string): number {
-	if (x === signalingNan) error(message)
+	if (x === signalingNan) fail(message)
 	return x
 }
 
@@ -161,7 +162,7 @@ private tryWord(w: string): boolean {
 }
 
 private assertWord(w: string): void {
-	if (!this.tryWord(w)) error(`expected "${w}"`)
+	if (!this.tryWord(w)) fail(`expected "${w}"`)
 }
 
 private peekChar(): string {
@@ -459,7 +460,7 @@ private expr(): Instr[] {
 				// figure out how to resolve them
 				assertDeepEq(tos.associativity, decl.associativity)
 				if (tos.associativity === "none")
-					error("both infix operators are non-associative")
+					fail("both infix operators are non-associative")
 				if (tos.associativity === "right") break
 				// left associative operators proceed to spilling
 			}
@@ -565,7 +566,7 @@ private toplevel(): Toplevel {
 		return {tag: ToplevelTag.infixdecl, span: this.mkSpan(span), ...infix}
 	}
 	else
-		error("expected toplevel")
+		fail("expected toplevel")
 }
 
 parse(): [Toplevel[], InfixDecl[]] {
@@ -705,7 +706,7 @@ export function assertInfixImportAcyclicity0(qc: QueryCache,
 				assert(ix !== -1)
 				return ix
 			})
-	if (!isAcyclic(fileDs, edges)) error("Some infix imports form a cycle. "
+	if (!isAcyclic(fileDs, edges)) fail("Some infix imports form a cycle. "
 		+ "That's all I know!")
 }
 
