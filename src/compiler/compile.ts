@@ -1,8 +1,9 @@
 import { Buffer } from 'node:buffer'
 import { basename, join } from 'node:path'
 
-import { any, assert, assertDeepEq, assertNonNull, chain, error, first, GeneratorFunction, map, mapEntries, mapFromEntries, mapGet, mapHasKey, mapInsert, mapKeys, mapNew, mapValues, nextLast, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setMapKey, setSet, toFixed, toString, unexpectedMatch, unSingleton, write } from './util.ts'
+import { any, assert, assertDeepEq, assertNonNull, chain, first, GeneratorFunction, map, mapEntries, mapFromEntries, mapGet, mapHasKey, mapInsert, mapKeys, mapNew, mapValues, nextLast, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setMapKey, setSet, toFixed, toString, unexpectedMatch, unSingleton, write } from './util.ts'
 
+import { fail } from 'node:assert/strict'
 import { toposort } from './algorithms.ts'
 import { codegen, rootCodegen } from './codegen.ts'
 import { tyck, type TyckResult } from './huk.ts'
@@ -260,12 +261,12 @@ function getToplevelSymbols0(qc: QueryCache, itemD: Digest<Toplevel>
 			className = any(annotation[1]).name
 			break
 		default:
-			error("1st parameter of a method shall be a class")
+			fail("1st parameter of a method shall be a class")
 		}
 		return [`${className}ᐅ${item.name}`]
 	}
 	case ToplevelTag.typeexpr:
-		error("type expression cannot have toplevel symbols")
+		fail("type expression cannot have toplevel symbols")
 	case ToplevelTag.infixdecl:
 		return []
 	default:
@@ -299,7 +300,7 @@ function getModuleExportedSymbols0(
 			for (let s of getToplevelSymbols(qc, t))
 				// We index into the set twice: once to check presence and another to add key if not present. Even JS set cannot fuse these into one.
 				if (setContains(symbols, s))
-					error(`Symbol "${s}" already declared in "${modulePath}`)
+					fail(`Symbol "${s}" already declared in "${modulePath}`)
 				else
 					setSet(symbols, s)
 	}
