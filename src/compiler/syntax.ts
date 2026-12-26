@@ -2,7 +2,7 @@ import { assert, assertDefined, assertEq, assertL, assertNonNull, chain, error, 
 
 import { isAcyclic } from './algorithms.ts'
 import { mangle } from './codegen.ts'
-import { CompileError, resolveModPath } from './compile.ts'
+import { CompileError, resolveModPath, type OsFile } from './compile.ts'
 import type { CtxItem } from './huk.ts'
 import { getFile, type Digest, type QueryCache } from './query-cache.ts'
 
@@ -45,7 +45,7 @@ export type Constructor = { name: string, fields: Field[] }
 export type Annotation = { name: string, text: string }
 export type Binding = { name: string, type: TypeExpr }
 
-export type Span = { fileD: Digest<File>, offset: number }
+export type Span = { fileD: Digest<OsFile>, offset: number }
 
 export function mkSpan(item: Toplevel, offset: number): Span {
 	return { ...item.span, offset }
@@ -125,7 +125,7 @@ export class Syntax {
 private exportedInfixes: InfixDecl[] = []
 
 constructor(
-	private fileD: Digest<File>,
+	private fileD: Digest<OsFile>,
 	private s: string,
 	private importedInfixes: InfixDecl[],
 	private i: number
@@ -613,22 +613,22 @@ export type ImportList<Path> = {
 export type PreparseResult<Path> = { il: ImportList<Path>, offset: number}
 // pkgName:module/module/file.meml
 export type FullPath = string
-function preparse0(qc: QueryCache, fileD: Digest<File>
+function preparse0(qc: QueryCache, fileD: Digest<OsFile>
 ): PreparseResult<FullPath> {
 	let { path: _, text } = getFile(qc, fileD)
 	return new Syntax(fileD, text, [], 0).preparse()
 }
 
 // Returns imports and offset where to continue parsing
-export function preparse(qc: QueryCache, fileD: Digest<File>
+export function preparse(qc: QueryCache, fileD: Digest<OsFile>
 ): PreparseResult<FullPath> {
 	return qc.getOrComputeWithDigestsUnsafe("preparse", [fileD], preparse0)
 }
 
 function resolveImports0(qc: QueryCache,
 	packageNameToPath: ObjectMap<string>,
-	pathToFileDigest: ObjectMap<Digest<File>>, fileD: Digest<File>
-): { path: string, resolvedFileD: Digest<File> }[] {
+	pathToFileDigest: ObjectMap<Digest<OsFile>>, fileD: Digest<OsFile>
+): { path: string, resolvedFileD: Digest<OsFile> }[] {
 	// todo: possibly merge into `preparse`
 
 	let { il, offset: _offset } = preparse(qc, fileD)
@@ -641,13 +641,13 @@ function resolveImports0(qc: QueryCache,
 
 function resolveImports(qc: QueryCache,
 	packageNameToPath: ObjectMap<string>,
-	pathToFileDigest: ObjectMap<Digest<File>>, fileD: Digest<File>
-): { path: string, resolvedFileD: Digest<File> }[] {
+	pathToFileDigest: ObjectMap<Digest<OsFile>>, fileD: Digest<OsFile>
+): { path: string, resolvedFileD: Digest<OsFile> }[] {
 	return qc.getOrCompute("resolve-imports",
 		[packageNameToPath, pathToFileDigest, fileD], resolveImports0)
 }
 
-function parseFrom0(qc: QueryCache, fileD: Digest<File>, offset: number,
+function parseFrom0(qc: QueryCache, fileD: Digest<OsFile>, offset: number,
 	importedInfixes: InfixDecl[]): [Digest<Toplevel>[], InfixDecl[]] {
 	let { path: _, text } = getFile(qc, fileD)
 	let result: any = new Syntax(fileD, text, importedInfixes, offset).parse()
@@ -657,14 +657,14 @@ function parseFrom0(qc: QueryCache, fileD: Digest<File>, offset: number,
 }
 
 // Returns toplevels and exported infixes
-export function parseFrom(qc: QueryCache, fileD: Digest<File>, offset: number,
+export function parseFrom(qc: QueryCache, fileD: Digest<OsFile>, offset: number,
 	importedInfixes: InfixDecl[]): [Digest<Toplevel>[], InfixDecl[]] {
 	return qc.getOrCompute("parse-from", [fileD, offset, importedInfixes], parseFrom0)
 }
 
 export function parse0(qc: QueryCache,
 		packageNameToPath: ObjectMap<string>,
-		pathToFileDigest: ObjectMap<Digest<File>>, fileD: Digest<File>
+		pathToFileDigest: ObjectMap<Digest<OsFile>>, fileD: Digest<OsFile>
 ): [Digest<Toplevel>[], InfixDecl[]] {
 	assertInfixImportAcyclicity(qc, packageNameToPath, pathToFileDigest)
 	let { il: _il, offset } = preparse(qc, fileD)
@@ -686,7 +686,7 @@ export function parse0(qc: QueryCache,
 // does not have a digest to put into the query system.
 export function parse(qc: QueryCache,
 		packageNameToPath: ObjectMap<string>,
-		pathToFileDigest: ObjectMap<Digest<File>>, fileD: Digest<File>
+		pathToFileDigest: ObjectMap<Digest<OsFile>>, fileD: Digest<OsFile>
 ): [Digest<Toplevel>[], InfixDecl[]] {
 	return qc.getOrCompute("parse",
 		[packageNameToPath, pathToFileDigest, fileD], parse0)
@@ -694,7 +694,7 @@ export function parse(qc: QueryCache,
 
 export function assertInfixImportAcyclicity0(qc: QueryCache,
 		packageNameToPath: ObjectMap<string>,
-		pathToFileDigest: ObjectMap<Digest<File>>
+		pathToFileDigest: ObjectMap<Digest<OsFile>>
 ): void {
 	// Compute a topological order induced by files importing one another
 	let fileDs = mapValues(pathToFileDigest)
@@ -711,7 +711,7 @@ export function assertInfixImportAcyclicity0(qc: QueryCache,
 
 export function assertInfixImportAcyclicity(qc: QueryCache,
 	packageNameToPath: ObjectMap<string>,
-	pathToFileDigest: ObjectMap<Digest<File>>
+	pathToFileDigest: ObjectMap<Digest<OsFile>>
 ): void {
 	return qc.getOrCompute("assert-infix-import-acyclicity", [packageNameToPath, pathToFileDigest], assertInfixImportAcyclicity0)
 }

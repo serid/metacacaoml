@@ -56,8 +56,8 @@ export function resolveModPath(
 export class Compiler {
 private logs: string[] = []
 private qc: QueryCache
-private pathToFileDigest: ObjectMap<Digest<File>> = mapNew()
-private pathToModuleFileDs: ObjectMap<Digest<File>[]> = mapNew()
+private pathToFileDigest: ObjectMap<Digest<OsFile>> = mapNew()
+private pathToModuleFileDs: ObjectMap<Digest<OsFile>[]> = mapNew()
 private packageNameToPath: ObjectMap<string> = mapNew()
 
 constructor(
@@ -286,9 +286,9 @@ export function getToplevelSymbol(qc: QueryCache, itemD: Digest<Toplevel>
 }
 
 function getModuleExportedSymbols0(
-	qc: QueryCache, modulePath: string, moduleFileDs: Digest<File>[],
+	qc: QueryCache, modulePath: string, moduleFileDs: Digest<OsFile>[],
 	packageNameToPath: ObjectMap<string>,
-	pathToFileDigest: ObjectMap<Digest<File>>
+	pathToFileDigest: ObjectMap<Digest<OsFile>>
 ): string[] {
 	let symbols: ObjectSet = mapNew()
 
@@ -308,9 +308,9 @@ function getModuleExportedSymbols0(
 }
 
 export function getModuleExportedSymbols(
-	qc: QueryCache, modulePath: string, moduleFileDs: Digest<File>[],
+	qc: QueryCache, modulePath: string, moduleFileDs: Digest<OsFile>[],
 	packageNameToPath: ObjectMap<string>,
-	pathToFileDigest: ObjectMap<Digest<File>>
+	pathToFileDigest: ObjectMap<Digest<OsFile>>
 ): string[] {
 	return qc.getOrCompute("get-module-exported-symbols", [modulePath,moduleFileDs, packageNameToPath, pathToFileDigest], getModuleExportedSymbols0)
 }
