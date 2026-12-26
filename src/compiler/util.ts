@@ -40,7 +40,7 @@ export function typeof2(o: any): string {
 	return typeof o
 }
 
-export function* range(a: number, b?: number, step = 1): Iterable<number> {
+export function* range(a: number, b?: number, step = 1): Generator<number> {
 	if (b===undefined) {
 		b = a
 		a = 0
@@ -101,7 +101,7 @@ export function deepEqual<A>(x: A, y: A): boolean {
 	if (typeof2(x) !== typeof2(y)) return false
 
 	if (Array.isArray(x))
-		return every(zip(x, y as any[]), ([a, b]) => deepEqual(a, b))
+		return zip(x, y as any[]).every(([a, b]) => deepEqual(a, b))
 	return false
 }
 
@@ -268,7 +268,7 @@ export class Pakulikha<A> {
 		assert(this.q === null)
 		this.q = x
 	}
-	*recv(): Generator<undefined, A | null, unknown> {
+	*recv(): Generator<undefined, A | null> {
 		if (this.q === null) yield
 		let ret = this.q
 		this.q = null
@@ -285,7 +285,7 @@ export function nextLast<A, TReturn, Next>(
 }
 
 export function getOne<A, TReturn, Next>(
-	g: Generator<A, TReturn, any>, ...value: [] | [Next]): A {
+	g: Generator<A, TReturn, Next>, ...value: [] | [Next]): A {
 	let iteratorResult = g.next(...value)
 	if (iteratorResult.done === undefined || iteratorResult.done)
 		error("expected value")
@@ -309,7 +309,7 @@ export function last<A>(xs: ArrayLike<A>): A {
 	return xs[xs.length-1]
 }
 
-export function indices<A>(xs: A[]): Iterable<number> {
+export function indices<A>(xs: A[]): Generator<number> {
 	return range(xs.length)
 }
 
@@ -320,21 +320,22 @@ export function count<A>(xs: Iterable<A>, y: A): number {
 }
 
 export function* view<A>(
-	xs: ArrayLike<A>, from: number, to = xs.length, step = 1): Iterable<A> {
+	xs: ArrayLike<A>, from: number, to = xs.length, step = 1): Generator<A> {
 	for (let i of range(from, to, step)) yield xs[i]
 }
 
-export function* zip<A, B>(xs: A[], ys: B[]): Iterable<[A, B]> {
+export function* zip<A, B>(xs: A[], ys: B[]): Generator<[A, B]> {
 	for (let i of range(assertEq(xs.length, ys.length))) yield [xs[i], ys[i]]
 }
 
-export function* enumerate<A>(i: Iterable<A>): Generator<[number, A], void, any> {
+export function* enumerate<A>(i: Iterable<A>): Generator<[number, A]> {
 	let index = 0
 	for (let x of i)
 		yield [index++, x]
 }
 
-export function* enumerateArray<A>(xs: A[], from: number): Generator<[number, A], void, any> {
+export function* enumerateArray<A>(
+		xs: A[], from: number): Generator<[number, A]> {
 	for (let i = from; i < xs.length; i++)
 		yield [i, xs[i]]
 }
@@ -381,20 +382,20 @@ export function every<A>(i: Iterable<A>, f: (_: A) => boolean): boolean {
 	return true
 }
 
-export function* chain<A>(...i: Iterable<A>[]): Iterable<A> {
+export function* chain<A>(...i: Iterable<A>[]): Generator<A> {
 	for (let j of i) yield* j
 }
 
-export function* map<A, B>(i: Iterable<A>, f: (_: A) => B): Iterable<B> {
+export function* map<A, B>(i: Iterable<A>, f: (_: A) => B): Generator<B> {
 	for (let x of i) yield f(x)
 }
 
-export function* filter<A>(i: Iterable<A>, f: (_: A) => boolean): Iterable<A> {
+export function* filter<A>(i: Iterable<A>, f: (_: A) => boolean): Generator<A> {
 	for (let x of i) if (f(x)) yield x
 }
 
 export function* filterMap<A, B>(
-		i: Iterable<A>, f: (_: A) => B | null): Iterable<B> {
+		i: Iterable<A>, f: (_: A) => B | null): Generator<B> {
 	for (let x of i) {
 		let y = f(x)
 		if (y !== null) yield y
@@ -420,7 +421,7 @@ export function join(i: Iterable<string>, sep=", "): string {
 }
 */
 
-export function* flatMap<A, B>(i: Iterable<A>, f: (_: A) => Iterable<B>): Iterable<B> {
+export function* flatMap<A, B>(i: Iterable<A>, f: (_: A) => Iterable<B>): Generator<B> {
 	for (let x of i) yield* f(x)
 }
 
@@ -430,7 +431,7 @@ export function mapInPlace(xs: any[], f: (_: any) => any): void {
 }
 
 
-export function* exceptionCauses(e: Error): Generator<Error, void, void> {
+export function* exceptionCauses(e: Error): Generator<Error> {
 	yield e
 	for (let c: any = e.cause; c !== undefined; c = c.cause) {
 		if (!(c instanceof Error)) error("expected an `Error` instance")
@@ -495,4 +496,4 @@ export function indirectEval(s: string): any {
 
 // great stuff right here
 export const GeneratorFunction: any =
-	function* (): Iterable<never> {}.constructor
+	function* (): Generator<never> {}.constructor

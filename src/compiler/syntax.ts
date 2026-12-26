@@ -1,4 +1,4 @@
-import { assert, assertDefined, assertEq, assertL, assertNonNull, chain, error, every, find, Fuel, last, makeFraction, mapGet, mapInPlace, mapValues, nonExhaustiveMatch, range, toString, unexpectedMatch, unSingleton, view, type ObjectMap } from './util.ts'
+import { assert, assertDefined, assertEq, assertL, assertNonNull, chain, error, every, Fuel, last, makeFraction, mapGet, mapInPlace, mapValues, nonExhaustiveMatch, range, toString, unexpectedMatch, unSingleton, view, type ObjectMap } from './util.ts'
 
 import { isAcyclic } from './algorithms.ts'
 import { mangle } from './codegen.ts'
@@ -440,9 +440,9 @@ private expr(): Instr[] {
 	let operatorStack: {span:number, decl:InfixDecl}[] = []
 	for (;;) {
 		let span = this.i
-		let decl = find(chain(this.importedInfixes, this.exportedInfixes),
+		let decl = chain(this.importedInfixes, this.exportedInfixes).find(
 			infixDecl => this.tryWord(infixDecl.opSequence))
-		if (decl === null) break
+		if (decl === undefined) break
 
 		let strength = unsignalNaN(decl.strength, "operator precedence was NaN")
 

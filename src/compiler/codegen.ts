@@ -246,7 +246,7 @@ function _nextLast_(g) {
 const _fixtures_ = Object.create(null)\n`
 	]
 
-	let toplevels = flatMap(flatMap(cgss, cgs => mapEntries(cgs)),
+	let toplevels = flatMap(cgss, cgs => mapEntries(cgs)).flatMap(
 		([symbol, code]) => ["_fixtures_.", symbol, " = _nextLast_(function*() {\n",
 			code, "}())\n"])
 	code.push(...toplevels)

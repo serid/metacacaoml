@@ -1,4 +1,4 @@
-import { any, assert, assertDefined, assertEq, assertL, assertNonNull, Dexterity, error, every, exceptionCauses, filter, findUniqueIndex, first, flipHands, join, map, mapGet, mapGetOrUndefined, mapInsert, mapMake, mapNew, nonExhaustiveMatch, prettyPrint, range, setSet, unexpectedMatch, view, write, zip, type ObjectMap, type ObjectSet } from './util.ts'
+import { any, assert, assertDefined, assertEq, assertL, assertNonNull, Dexterity, error, exceptionCauses, filter, findUniqueIndex, first, flipHands, join, map, mapGet, mapGetOrUndefined, mapInsert, mapMake, mapNew, nonExhaustiveMatch, prettyPrint, range, setSet, unexpectedMatch, view, write, zip, type ObjectMap, type ObjectSet } from './util.ts'
 
 import { CompileError, getToplevelSymbol, getToplevelSymbols, normalize, type SymbolToItemDigest } from './compile.ts'
 import type { Digest, QueryCache } from './query-cache.ts'
@@ -177,9 +177,9 @@ private normalize(tyExpr: TypeExpr): any {
 }
 
 private getTakenEVarNames(): string[] {
-	return [...map(filter(this.ctx, x=>
-		x.tag === "evar" || x.tag === "esolve"),
-		x=>any(x).name)]
+	return filter(this.ctx, x=>
+		x.tag === "evar" || x.tag === "esolve").map(
+		x=>any(x).name).toArray()
 }
 
 private inventEVars(hint: string, howMany: number): string[] {
@@ -781,7 +781,7 @@ private tyck_(): NewGlobals | null {
 				if (!(e instanceof Error)) error("expected an `Error` instance")
 				// If none of error messages match expectation, report discrepancy
 				// and rethrow
-				if (every(exceptionCauses(e), e => e.message !== expected)) {
+				if (exceptionCauses(e).every(e => e.message !== expected)) {
 					write(`Expected error "${expected}"`)
 					throw e
 				}
