@@ -1,4 +1,4 @@
-import { assert, assertDefined, assertEq, assertL, assertNonNull, chain, error, every, Fuel, last, makeFraction, mapGet, mapInPlace, mapValues, nonExhaustiveMatch, range, toString, unexpectedMatch, unSingleton, view, type ObjectMap } from './util.ts'
+import { assert, assertDeepEq, assertDefined, assertNonNull, chain, error, every, Fuel, last, makeFraction, mapGet, mapInPlace, mapValues, nonExhaustiveMatch, range, toString, unexpectedMatch, unSingleton, view, type ObjectMap } from './util.ts'
 
 import { isAcyclic } from './algorithms.ts'
 import { mangle } from './codegen.ts'
@@ -161,7 +161,7 @@ private tryWord(w: string): boolean {
 }
 
 private assertWord(w: string): void {
-	assertL(this.tryWord(w), () => `expected "${w}"`)
+	if (!this.tryWord(w)) error(`expected "${w}"`)
 }
 
 private peekChar(): string {
@@ -457,7 +457,7 @@ private expr(): Instr[] {
 			if (tosStrength === strength) {
 				// todo: there are 9 possible combinations of associativity
 				// figure out how to resolve them
-				assertEq(tos.associativity, decl.associativity)
+				assertDeepEq(tos.associativity, decl.associativity)
 				if (tos.associativity === "none")
 					error("both infix operators are non-associative")
 				if (tos.associativity === "right") break

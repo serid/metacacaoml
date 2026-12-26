@@ -1,3 +1,8 @@
+import { deepStrictEqual, notStrictEqual, ok, strictEqual } from 'node:assert/strict'
+
+export function noop(): void { }
+export function identity<A>(x: A): A { return x }
+
 export function any(x: any): any {
 	return x
 }
@@ -6,30 +11,48 @@ export function error(e?: string): never {
 	throw new Error(e)
 }
 
-export function assert(b: boolean, e?: string): void {
-	if (!b) error(e)
-}
+// oxlint-disable no-unnecessary-condition
+const ASSERTIONS = true
 
-export function assertL(b: boolean, le: () => string): void {
-	if (!b) error(le())
-}
+// Borrow a function from node, also avoids a wrapper that clutters
+// the stacktrace.
+export const assert:
+	(value: unknown, message?: string | Error) => asserts value =
+	ASSERTIONS ? ok : noop
 
-export function assertEq<A>(x: A, y: A): A {
-	assertL(deepEqual(x, y), () =>
-		`found ${prettyPrint(x)}, expected ${prettyPrint(y)}`)
-	return x
+function assertDeepEq0<A>(
+		actual: unknown, expected: A, message?: string | Error): A {
+	deepStrictEqual(actual, expected, message)
+	return actual
 }
+export const assertDeepEq:
+	<A>(actual: unknown, expected: A, message?: string | Error) => A =
+	ASSERTIONS ? assertDeepEq0 : any
 
-export function assertDefined<A>(
-	x: A | undefined, e = "unexpected undefined"): A {
-	if (x === undefined) error(e)
-	return x
+function assertDefined0<A>(
+		x: A | undefined, message: string | Error = "unexpected undefined"): A {
+	notStrictEqual(x, undefined, message)
+	return x!
 }
+export const assertDefined:
+	<A>(x: A | undefined, message?: string | Error) => A =
+	ASSERTIONS ? assertDefined0 : any
 
-export function assertNonNull<A>(x: A | null, e = "unexpected null"): A {
-	if (x === null) error(e)
-	return x
+function assertNonNull0<A>(
+		x: A | null, message: string | Error = "unexpected null"): A {
+	notStrictEqual(x, null, message)
+	return x!
 }
+export const assertNonNull:
+	<A>(x: A | null, message?: string | Error) => A =
+	ASSERTIONS ? assertNonNull0 : any
+
+function assertNull0<A>(actual: A | null, message?: string | Error): void {
+	strictEqual(actual, null, message)
+}
+export const assertNull:
+	<A>(actual: A | null, message?: string | Error) => void =
+	ASSERTIONS ? assertNull0 : noop
 
 export function todo(msg?: string): never {
 	error(msg === undefined ? "unimplemented" : `todo: ${msg}`)
@@ -295,7 +318,7 @@ export function getOne<A, TReturn, Next>(
 
 
 export function unSingleton<A>(xs: A[]): A {
-	assertEq(xs.length, 1)
+	assertDeepEq(xs.length, 1)
 	return xs[0]
 }
 
@@ -325,7 +348,7 @@ export function* view<A>(
 }
 
 export function* zip<A, B>(xs: A[], ys: B[]): Generator<[A, B]> {
-	for (let i of range(assertEq(xs.length, ys.length))) yield [xs[i], ys[i]]
+	for (let i of range(assertDeepEq(xs.length, ys.length))) yield [xs[i], ys[i]]
 }
 
 export function* enumerate<A>(i: Iterable<A>): Generator<[number, A]> {

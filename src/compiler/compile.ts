@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { basename, join } from 'node:path'
 
-import { any, assert, assertEq, assertNonNull, chain, error, first, GeneratorFunction, map, mapEntries, mapFromEntries, mapGet, mapHasKey, mapInsert, mapKeys, mapNew, mapValues, nextLast, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setMapKey, setSet, toFixed, toString, unexpectedMatch, unSingleton, write } from './util.ts'
+import { any, assert, assertDeepEq, assertNonNull, chain, error, first, GeneratorFunction, map, mapEntries, mapFromEntries, mapGet, mapHasKey, mapInsert, mapKeys, mapNew, mapValues, nextLast, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setMapKey, setSet, toFixed, toString, unexpectedMatch, unSingleton, write } from './util.ts'
 
 import { toposort } from './algorithms.ts'
 import { codegen, rootCodegen } from './codegen.ts'
@@ -488,7 +488,7 @@ function normalize0(qc: QueryCache,
 ): any {
 	normalizationCount++
 	let tyExpr = qc.casGet<TypeExpr>("item", tyExprD)
-	assertEq(tyExpr.tag, ToplevelTag.typeexpr)
+	assertDeepEq(tyExpr.tag, ToplevelTag.typeexpr)
 
 	try {
 	let tyckResult = tyck(qc, symbolToItemDigestD, tyExprD)
@@ -502,7 +502,7 @@ function normalize0(qc: QueryCache,
 	}
 
 	let cgs = codegen(qc, _fixtures_, tyckResult.methodSymbolAt, tyExprD)
-	assertEq(mapKeys(cgs), ["_"])
+	assertDeepEq(mapKeys(cgs), ["_"])
 	let obj = `  "use strict";\n${cgs["_"]}`
 	// write(`Normalization №${normalizationCount} Obj:\n${cgs._}\n`)
 
