@@ -241,11 +241,11 @@ export function mapSize<A>(o: ObjectMap<A>): number {
 //   }) as any
 // }
 
-export function mapMap<A, B>(o: ObjectMap<A>, f: (_: A) => B): ObjectMap<B> {
+export function mapMap<A, B>(
+	o: ObjectMap<A>, f: (k: string, v: A) => B): ObjectMap<B> {
 	let out: ObjectMap<B> = mapNew()
-	for (let k in o) {
-		out[k] = f(o[k]!)
-	}
+	for (let k in o)
+		out[k] = f(k, o[k]!)
 	return out
 }
 
