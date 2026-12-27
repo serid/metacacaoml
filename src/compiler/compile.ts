@@ -4,9 +4,8 @@ import { basename, join } from 'node:path'
 import { any, assert, assertDeepEq, assertNonNull, chain, first, GeneratorFunction, map, mapEntries, mapFromEntries, mapGet, mapHasKey, mapInsert, mapKeys, mapNew, mapValues, nextLast, nonExhaustiveMatch, type ObjectMap, type ObjectSet, prettyPrint, range, setContains, setMapKey, setSet, toFixed, toString, unexpectedMatch, unSingleton, write } from './util.ts'
 
 import { fail } from 'node:assert/strict'
-import { toposort } from './algorithms.ts'
 import { codegen, rootCodegen } from './codegen.ts'
-import { tyck, type TyckResultN } from './huk.ts'
+import { tyck } from './huk.ts'
 import { foldDirectory } from './node-util.ts'
 import { type Digest, digestAlgorithm, digestTiming, getFile, QueryCache } from './query-cache.ts'
 import { InstrTag, parse, type Span, type Toplevel, ToplevelTag, type TypeExpr } from './syntax.ts'
@@ -185,38 +184,32 @@ compile(): string {
 		getModuleExportedSymbols(this.qc, this.src.rootMod.path, fileDs.map(x=>x[1]), this.packageNameToPath, this.pathToFileDigest)
 
 		// Typecheck all
-		// key is Item Digest
-		let tyckResults: ObjectMap<TyckResultN> = mapNew()
-		for (let itemD of itemDs) {
-			let tyckResult = tyck(this.qc, symbolToItemDigestD, itemD)
-			mapInsert(tyckResults, itemD, tyckResult)
-		}
+		for (let itemD of itemDs)
+			tyck(this.qc, symbolToItemDigestD, itemD)
 
 		// Generate code for all
 		// Sort items so that item's runtime dependecies come before it in
 		// generated code
 		let globalSymbols: ObjectSet = mapNew()
 		let cgss: ObjectMap<string>[] = []
-		let codegenEdges = (itemD: Digest<Toplevel>) => {
-			let tyckResult = mapGet(tyckResults, itemD)
-			if (tyckResult === null) return []
-			return mapKeys(tyckResult.symbolicDependencies)
-				.map(symbol => {
-					let dependencyItemDigest = mapGet(symbolToItemDigest, symbol)
-					return itemDs.indexOf(dependencyItemDigest)
-				})
-		}
-		for (let itemD of toposort(itemDs, codegenEdges)) {
-			let tyckResult = mapGet(tyckResults, itemD)
-			if (tyckResult === null) continue
+		let go = (symbol: string) => {
+			let itemD = mapGet(symbolToItemDigest, symbol)
+			let tyckResult = tyck(this.qc, symbolToItemDigestD, itemD)
+			if (tyckResult === null) return
 
-			for (let symbol of getToplevelSymbols(this.qc, itemD))
-				setSet(globalSymbols, symbol)
+			for (let symbol1 of getToplevelSymbols(this.qc, itemD))
+				setSet(globalSymbols, symbol1)
+
+			for (let symbol1 in tyckResult.symbolicDependencies) {
+				if (setContains(globalSymbols, symbol1)) continue
+				go(symbol1)
+			}
 
 			let cgs = codegen(this.qc,
 				globalSymbols, tyckResult.methodSymbolAt, itemD)
 			cgss.push(cgs)
 		}
+		go("main")
 
 		this.log(`normalizations count: ${normalizationCount}`)
 		this.log(`${digestAlgorithm} hashing time:`, toFixed(digestTiming, 2), `ms`)
@@ -450,7 +443,7 @@ export function getSymbolFixture(qc: QueryCache,
 		let itemD1 = mapGet(symbolToItemDigest, symbol1)
 		let tyckResult = assertNonNull(tyck(qc, symbolToItemDigestD, itemD1))
 
-		for (let symbol2 of mapKeys(tyckResult.symbolicDependencies)) {
+		for (let symbol2 in tyckResult.symbolicDependencies) {
 			if (mapHasKey(_fixtures_, symbol2)) continue
 
 			// Most items want their dependencies to already be in _fixtures_ before
