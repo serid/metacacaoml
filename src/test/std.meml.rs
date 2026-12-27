@@ -3,8 +3,8 @@ class Void end
 class Iota
 | Iota()
 end
-fun anyways(-:@any): Iota = Iota/Iota()
-fun seq('A -:@any other:A): A = other
+fun anyways(-:any): Iota = Iota/Iota()
+fun seq('A -:any other:A): A = other
 
 fun id('A x:A): A = x
 fun compose('A 'B 'C g:[B]C f:[A]B): [A]C =
@@ -15,14 +15,14 @@ fun compose2('A 'B 'C 'D g:[C]D f:[A B]C): [A B]D =
 fun let('A 'B x:A f:[A]B): B = f(x)
 fun write('A x:A): Iota = anyways(
 	native[|console.log(x)|])
-fun error(m:String): @any =
+fun error(m:String): any =
 	native[|(()=>{throw new Error(m)})()|]
 
 class Bool
 | False()
 | True()
 end
-fun Bool/from-native(b:@any): Bool =
+fun Bool/from-native(b:any): Bool =
 	native[|b?
 		{tag:Symbol.for("True")}
 		:{tag:Symbol.for("False")}|]

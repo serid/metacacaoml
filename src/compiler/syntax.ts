@@ -357,8 +357,6 @@ private exprNoInfix(): Instr[] {
 		insQueue.push(...last(subexprs)[1])
 		for (let _ of range(subexprs.length-1))
 			insQueue.push({tag: InstrTag.endapp, span: closingSpan})
-	} else if (this.tryWord("@any")) {
-		return [{tag: InstrTag.any, span}]
 	} else if (this.tryWord("[")) {
 		insQueue.push({tag: InstrTag.arrow, span})
 		let closingSpan = this.i
@@ -371,6 +369,9 @@ private exprNoInfix(): Instr[] {
 		return insQueue
 	} else {
 		let name = assertNonNull(this.ident(), "expected expression")
+		// Keyword identifier
+		if (name === "any")
+			return [{tag: InstrTag.any, span}]
 		insQueue.push({tag: InstrTag.use, span, name})
 	}
 
