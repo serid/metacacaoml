@@ -205,8 +205,7 @@ compile(): string {
 				go(symbol1)
 			}
 
-			let cgs = codegen(this.qc,
-				globalSymbols, tyckResult.methodSymbolAt, itemD)
+			let cgs = codegen(this.qc, globalSymbols, symbolToItemDigestD, itemD)
 			cgss.push(cgs)
 		}
 		go("main")
@@ -343,7 +342,7 @@ function jitCompileItem(qc: QueryCache,
 		let dependencySymbols = tyckResult.symbolicDependencies
 
 		// todo: codegen can pull set of dependency symbols itself by calling tyck
-		let codes = codegen(qc, dependencySymbols, tyckResult.methodSymbolAt, itemD)
+		let codes = codegen(qc, dependencySymbols, symbolToItemDigestD, itemD)
 		for (let [symbol, code] of mapEntries(codes)) {
 			mapInsert(result, symbol, jitCompileGeneratorStrict(["_fixtures_"], code))
 		}
@@ -499,7 +498,7 @@ function normalize0(qc: QueryCache,
 			_fixtures_[x.name] = { tag: "use", name: x.name}
 	}
 
-	let cgs = codegen(qc, _fixtures_, tyckResult.methodSymbolAt, tyExprD)
+	let cgs = codegen(qc, _fixtures_, symbolToItemDigestD, tyExprD)
 	assertDeepEq(mapKeys(cgs), ["_"])
 	let obj = `  "use strict";\n${cgs["_"]}`
 	// write(`Normalization №${normalizationCount} Obj:\n${cgs._}\n`)

@@ -1,6 +1,7 @@
-import { any, assertDefined, flatMap, join, last, mapEntries, mapGet, mapInsert, mapNew, nonExhaustiveMatch, setContains, unexpectedMatch, unSingleton, type ObjectMap, type ObjectSet } from './util.ts'
+import { any, assertDefined, assertNonNull, flatMap, join, last, mapEntries, mapGet, mapInsert, mapNew, nonExhaustiveMatch, setContains, unexpectedMatch, unSingleton, type ObjectMap, type ObjectSet } from './util.ts'
 
-import { CompileError, getToplevelSymbol } from './compile.ts'
+import { CompileError, getToplevelSymbol, type SymbolToItemDigest } from './compile.ts'
+import { tyck } from './huk.ts'
 import type { Digest, QueryCache } from './query-cache.ts'
 import { InstrTag, mkSpan, ToplevelTag, type Instr, type Toplevel } from './syntax.ts'
 
@@ -220,18 +221,19 @@ codegen(): ObjectMap<string> {
 }
 
 function codegen0(qc: QueryCache, globalSymbols: ObjectSet,
-		insLocationToMethodName: ObjectMap<string>, itemD: Digest<Toplevel>
+		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
 ): ObjectMap<string> {
-	return new ItemCodegen(qc, globalSymbols, insLocationToMethodName, itemD).codegen()
+	let tyckResult = assertNonNull(tyck(qc, symbolToItemDigestD, itemD))
+	return new ItemCodegen(qc, globalSymbols, tyckResult.methodSymbolAt, itemD).codegen()
 }
 
 // todo: review if these parameters need to be replaced with something more
 // concise
 export function codegen(qc: QueryCache, globalSymbols: ObjectSet,
-		insLocationToMethodName: ObjectMap<string>, itemD: Digest<Toplevel>
+		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
 ): ObjectMap<string> {
 	// Nobody ever codegens an item twice, don't cache it
-	return codegen0(qc, globalSymbols, insLocationToMethodName, itemD)
+	return codegen0(qc, globalSymbols, symbolToItemDigestD, itemD)
 	// return qc.getOrCompute("codegen", [globalSymbols, insLocationToMethodName, item], codegen0)
 }
 
