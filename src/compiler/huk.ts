@@ -25,6 +25,7 @@ export type CtxItem =
 
 export type NewGlobals = ObjectMap<{gs: string[], ty: Type}>
 
+export type TyckResultN = null | TyckResult
 export type TyckResult = {
 	methodSymbolAt: ObjectMap<string>,
 	symbolicDependencies: ObjectSet,
@@ -32,7 +33,7 @@ export type TyckResult = {
 	// Global names (symbols) introduced by this item, their generic parameters
 	// and type (signature)
 	// key is symbol name
-	newGlobals: NewGlobals | null,
+	newGlobals: NewGlobals,
 }
 
 function showType(ty: Type | null): string {
@@ -810,8 +811,9 @@ private tyck_(): NewGlobals | null {
 	}
 }
 
-tyck(): TyckResult {
+tyck(): TyckResultN {
 	let newGlobals = this.tyck_()
+	if (newGlobals === null) return null
 	return {
 		methodSymbolAt: this.methodSymbolAt,
 		symbolicDependencies: this.symbolicDependencies,
@@ -837,13 +839,13 @@ function getItemNewGlobals(qc: QueryCache,
 // pure, qc as a pure function executor
 function tyck0(qc: QueryCache,
 		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
-): TyckResult {
+): TyckResultN {
 	return new Huk(qc, symbolToItemDigestD, itemD).tyck()
 }
 
 export function tyck(qc: QueryCache,
 		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
-): TyckResult {
+): TyckResultN {
 	return qc.getOrComputeWithDigestsUnsafe(
 		"tyck", [symbolToItemDigestD, itemD], tyck0)
 }
