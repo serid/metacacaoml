@@ -205,6 +205,8 @@ export function mapFromEntries<A>(es: Iterable<[string, A]>): ObjectMap<A> {
 	return Object.fromEntries(es)
 }
 
+// Generator with for...in inside would still allocate an intermediate array
+// with keys, probably not faster
 export function mapKeys<A>(o: ObjectMap<A>): string[] {
 	return Object.keys(o)
 }
@@ -444,14 +446,11 @@ export function join(i: string[], sep=", "): string {
 	return i.join(sep)
 }
 
-/*
-// join implementation biased for stream processing.
-// avoids allocating an intermediate array
-export function join(i: Iterable<string>, sep=", "): string {
-	let g = it(i)
-	return foldl(g, getOneOrDef(g, ""), (s, x) => s + sep + x)
+export function joinS(i: IteratorObject<string>, sep=", "): string {
+	// todo: change to i.join(sep) when ES2027 becomes available in Deno and
+	// typescript, not just Bun
+	return i.toArray().join(sep)
 }
-*/
 
 export function* flatMap<A, B>(i: Iterable<A>, f: (_: A) => Iterable<B>): Generator<B> {
 	for (let x of i) yield* f(x)

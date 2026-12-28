@@ -111,7 +111,7 @@ private _expr(): string {
 			`_fixtures_.${mapGet(this.insLocationToMethodName, insLocation)}` :
 			ixs.shift()
 
-		let genIx = this.emitSsa(`${fun}(${ixs.join(", ")});\n`)
+		let genIx = this.emitSsa(`${fun}(${join(ixs)});\n`)
 		return this.emitYieldStar(genIx)
 	}
 	case InstrTag.lam: {

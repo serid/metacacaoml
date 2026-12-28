@@ -1,4 +1,4 @@
-import { any, assert, assertDeepEq, assertDefined, assertNonNull, Dexterity, exceptionCauses, filter, findUniqueIndex, first, flipHands, map, mapGet, mapGetOrUndefined, mapInsert, mapMake, mapNew, nonExhaustiveMatch, prettyPrint, range, setSet, unexpectedMatch, view, write, zip, type ObjectMap, type ObjectSet } from './util.ts'
+import { any, assert, assertDeepEq, assertDefined, assertNonNull, Dexterity, exceptionCauses, filterMap, findUniqueIndex, first, flipHands, joinS, map, mapGet, mapGetOrUndefined, mapInsert, mapMake, mapNew, nonExhaustiveMatch, prettyPrint, range, setSet, unexpectedMatch, view, write, zip, type ObjectMap, type ObjectSet } from './util.ts'
 
 import { fail } from 'node:assert/strict'
 import { CompileError, getToplevelSymbol, getToplevelSymbols, normalize, type SymbolToItemDigest } from './compile.ts'
@@ -140,9 +140,7 @@ private showCtx(): string {
 		default: return prettyPrint(x)
 		}
 	})
-	// todo: change to s.join(", ") when ES2027 becomes available in Deno and
-	// typescript, not just Bun
-	return s.toArray().join(", ")
+	return joinS(s)
 }
 
 private pushTyping(s: string): void {
@@ -181,9 +179,8 @@ private normalize(tyExpr: TypeExpr): any {
 }
 
 private getTakenEVarNames(): string[] {
-	return filter(this.ctx, x=>
-		x.tag === "evar" || x.tag === "esolve").map(
-		x=>any(x).name).toArray()
+	return filterMap(this.ctx, x =>
+		x.tag === "evar" || x.tag === "esolve" ? x.name : null).toArray()
 }
 
 private inventEVars(hint: string, howMany: number): string[] {
