@@ -25,7 +25,6 @@ export type CtxItem =
 
 export type NewGlobals = ObjectMap<{gs: string[], ty: Type}>
 
-export type TyckResultN = null | TyckResult
 export type TyckResult = {
 	methodSymbolAt: ObjectMap<string>,
 	symbolicDependencies: ObjectSet,
@@ -66,6 +65,12 @@ function mkEUse(name: string): Type {
 
 function mkEVar(name: string): CtxItem {
 	return {tag:"evar",name}
+}
+
+export class ExpectedFailureError extends Error {
+	constructor(message?: string, options?: ErrorOptions) {
+		super(message, options)
+	}
 }
 
 // The item typechecker, named after Yenisei
@@ -458,7 +463,7 @@ private subtypeUi(ty1: Type, ty2: Type): void {
 	} catch (e) {
 		assert(!(e instanceof CompileError))
 		throw new CompileError(this.mkSpan(), this.log.join("\n"),
-			`error: \`${showType(ty1)}' is not a subtype of \`${showType(ty2)}'`,
+			`error: \`${showType(ty1)}\` is not a subtype of \`${showType(ty2)}\``,
 			{ cause: e })
 	}
 }
@@ -692,7 +697,7 @@ getItemNewGlobals(): NewGlobals {
 		}})
 	}
 	default:
-		return assertNonNull(this.tyck_())
+		return this.tyck_()
 	}
 }
 
@@ -700,7 +705,7 @@ getItemNewGlobals(): NewGlobals {
 // or `null` when typechecking expectedly @Fails
 // exception when encounters a type error and there are no @Fails annotations
 // are present
-private tyck_(): NewGlobals | null {
+private tyck_(): NewGlobals {
 	try {
 	let item = this.item
 	switch (item.tag) {
@@ -766,8 +771,6 @@ private tyck_(): NewGlobals | null {
 		}})
 	}
 	case ToplevelTag.fun: {
-		assert(item.annots.length <= 1)
-
 		// normalize the function type
 		// todo: avoid recomputing normal forms and ctx, instead pull them from
 		// `getItemNewGlobals`
@@ -781,26 +784,7 @@ private tyck_(): NewGlobals | null {
 		}
 		let codomain = this.normalize(item.retT)
 
-		if (item.annots.length === 0)
-			this.check(codomain)
-		else {
-			let expected = item.annots[0].text
-			assertDeepEq(item.annots[0].name, "Fails")
-			try {
-				this.check(codomain)
-				fail(`expected error: ${expected}`)
-			} catch (e) {
-				if (!(e instanceof Error)) fail("expected an `Error` instance")
-				// If none of error messages match expectation, report discrepancy
-				// and rethrow
-				if (exceptionCauses(e).every(e => e.message !== expected)) {
-					write(`Expected error "${expected}"`)
-					throw e
-				}
-
-				return null
-			}
-		}
+		this.check(codomain)
 		return getItemNewGlobals(this.qc, this.symbolToItemDigestD, this.itemD)
 	}
 
@@ -819,15 +803,51 @@ private tyck_(): NewGlobals | null {
 	}
 }
 
-tyck(): TyckResultN {
+tyck(): TyckResult {
 	let newGlobals = this.tyck_()
-	if (newGlobals === null) return null
 	return {
 		methodSymbolAt: this.methodSymbolAt,
 		symbolicDependencies: this.symbolicDependencies,
 		newGlobals,
 	}
 }
+}
+
+// Checks item for type errors, discards signature
+export function tyckUi(
+		qc: QueryCache,
+		symbolToItemDigestD: Digest<SymbolToItemDigest>,
+		itemD: Digest<Toplevel>
+): void {
+	let item = qc.casGet<Toplevel>("item", itemD)
+	// oxlint-disable-next-line switch-exhaustiveness-check
+	switch (item.tag) {
+	case ToplevelTag.fun: {
+		if (item.annots.length === 0) {
+			tyck(qc, symbolToItemDigestD, itemD)
+			return
+		}
+		assertDeepEq(item.annots.length, 1)
+		assertDeepEq(item.annots[0].name, "Fails")
+		let expected = item.annots[0].text
+		try {
+			tyck(qc, symbolToItemDigestD, itemD)
+			fail(`expected error: ${expected}`)
+		} catch (e) {
+			if (!(e instanceof Error)) fail("expected an `Error` instance")
+			// If none of error messages match expectation, report discrepancy
+			// and rethrow
+			if (exceptionCauses(e).every(e => e.message !== expected)) {
+				write(`Expected error "${expected}"`)
+				throw e
+			}
+		}
+		throw new ExpectedFailureError(
+			`Items with "@Fails" annotation shall not be used`)
+	}
+	default:
+		tyck(qc, symbolToItemDigestD, itemD)
+	}
 }
 
 function getItemNewGlobals0(qc: QueryCache,
@@ -853,20 +873,20 @@ function getItemNewGlobals(qc: QueryCache,
 // pure, qc as a pure function executor
 function tyck0(qc: QueryCache,
 		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
-): TyckResultN {
+): TyckResult {
 	return new Huk(qc, symbolToItemDigestD, itemD).tyck()
 }
 
 export function tyck1(qc: QueryCache,
 		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
-): TyckResultN | QueryCycleError {
+): TyckResult | QueryCycleError {
 	return qc.getOrComputeWithDigestsUnsafe(
 		"tyck", [symbolToItemDigestD, itemD], tyck0)
 }
 
 export function tyck(qc: QueryCache,
 		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
-): TyckResultN {
+): TyckResult {
 	return unwrapQCE(tyck1(qc, symbolToItemDigestD, itemD))
 }
 

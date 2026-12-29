@@ -1,4 +1,4 @@
-import { any, assertDefined, assertNonNull, flatMap, join, last, mapEntries, mapGet, mapInsert, mapNew, nonExhaustiveMatch, setContains, unexpectedMatch, unSingleton, type ObjectMap, type ObjectSet } from './util.ts'
+import { any, assertDefined, flatMap, join, last, mapEntries, mapGet, mapInsert, mapNew, nonExhaustiveMatch, setContains, unexpectedMatch, unSingleton, type ObjectMap, type ObjectSet } from './util.ts'
 
 import { CompileError, getToplevelSymbol, type SymbolToItemDigest } from './compile.ts'
 import { tyck } from './huk.ts'
@@ -223,7 +223,7 @@ codegen(): ObjectMap<string> {
 function codegen0(qc: QueryCache, globalSymbols: ObjectSet,
 		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
 ): ObjectMap<string> {
-	let tyckResult = assertNonNull(tyck(qc, symbolToItemDigestD, itemD))
+	let tyckResult = tyck(qc, symbolToItemDigestD, itemD)
 	return new ItemCodegen(qc, globalSymbols, tyckResult.methodSymbolAt, itemD).codegen()
 }
 
