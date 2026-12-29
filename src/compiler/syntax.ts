@@ -5,7 +5,7 @@ import { findShortestCycleOptimistic } from './algorithms.ts'
 import { mangle } from './codegen.ts'
 import { CompileError, resolveModPath, type OsFile } from './compile.ts'
 import type { CtxItem } from './huk.ts'
-import { getFile, type Digest, type QueryCache } from './query-cache.ts'
+import { getFile, unwrapQCE, type Digest, type QueryCache } from './query-cache.ts'
 
 function isPrefix(s: string, i: number, w: string): boolean {
 	if (w.length > s.length - i) return false
@@ -624,7 +624,8 @@ function preparse0(qc: QueryCache, fileD: Digest<OsFile>
 // Returns imports and offset where to continue parsing
 export function preparse(qc: QueryCache, fileD: Digest<OsFile>
 ): PreparseResult<FullPath> {
-	return qc.getOrComputeWithDigestsUnsafe("preparse", [fileD], preparse0)
+	return unwrapQCE(qc.getOrComputeWithDigestsUnsafe(
+		"preparse", [fileD], preparse0))
 }
 
 function resolveImports0(qc: QueryCache,
@@ -645,8 +646,8 @@ function resolveImports(qc: QueryCache,
 	packageNameToPath: ObjectMap<string>,
 	pathToFileDigest: ObjectMap<Digest<OsFile>>, fileD: Digest<OsFile>
 ): { path: string, resolvedFileD: Digest<OsFile> }[] {
-	return qc.getOrCompute("resolve-imports",
-		[packageNameToPath, pathToFileDigest, fileD], resolveImports0)
+	return unwrapQCE(qc.getOrCompute("resolve-imports",
+		[packageNameToPath, pathToFileDigest, fileD], resolveImports0))
 }
 
 function parseFrom0(qc: QueryCache, fileD: Digest<OsFile>, offset: number,
@@ -661,7 +662,8 @@ function parseFrom0(qc: QueryCache, fileD: Digest<OsFile>, offset: number,
 // Returns toplevels and exported infixes
 export function parseFrom(qc: QueryCache, fileD: Digest<OsFile>, offset: number,
 	importedInfixes: InfixDecl[]): [Digest<Toplevel>[], InfixDecl[]] {
-	return qc.getOrCompute("parse-from", [fileD, offset, importedInfixes], parseFrom0)
+	return unwrapQCE(qc.getOrCompute(
+		"parse-from", [fileD, offset, importedInfixes], parseFrom0))
 }
 
 export function parse0(qc: QueryCache,
@@ -690,8 +692,8 @@ export function parse(qc: QueryCache,
 		packageNameToPath: ObjectMap<string>,
 		pathToFileDigest: ObjectMap<Digest<OsFile>>, fileD: Digest<OsFile>
 ): [Digest<Toplevel>[], InfixDecl[]] {
-	return qc.getOrCompute("parse",
-		[packageNameToPath, pathToFileDigest, fileD], parse0)
+	return unwrapQCE(qc.getOrCompute(
+		"parse", [packageNameToPath, pathToFileDigest, fileD], parse0))
 }
 
 export function assertInfixImportAcyclicity0(qc: QueryCache,
@@ -719,7 +721,8 @@ export function assertInfixImportAcyclicity(qc: QueryCache,
 	packageNameToPath: ObjectMap<string>,
 	pathToFileDigest: ObjectMap<Digest<OsFile>>
 ): void {
-	return qc.getOrCompute("assert-infix-import-acyclicity", [packageNameToPath, pathToFileDigest], assertInfixImportAcyclicity0)
+	return unwrapQCE(qc.getOrCompute("assert-infix-import-acyclicity",
+		[packageNameToPath, pathToFileDigest], assertInfixImportAcyclicity0))
 }
 
 function showExpr0(arena: Instr[], boxI: [number], builder: string[]): void {

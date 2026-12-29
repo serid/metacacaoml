@@ -7,7 +7,7 @@ import { fail } from 'node:assert/strict'
 import { codegen, rootCodegen } from './codegen.ts'
 import { tyck } from './huk.ts'
 import { foldDirectory } from './node-util.ts'
-import { type Digest, digestAlgorithm, digestTiming, getFile, QueryCache } from './query-cache.ts'
+import { type Digest, digestAlgorithm, digestTiming, getFile, QueryCache, unwrapQCE } from './query-cache.ts'
 import { InstrTag, parse, type Span, type Toplevel, ToplevelTag, type TypeExpr } from './syntax.ts'
 
 let normalizationCount: number = 0
@@ -282,8 +282,8 @@ function getToplevelSymbols0(qc: QueryCache, itemD: Digest<Toplevel>
 export function getToplevelSymbols(qc: QueryCache, itemD: Digest<Toplevel>
 ): string[] {
 	// Digest already available. Collapse ['hash'] to 'hash' and skip secondary rehashing.
-	return qc.getOrComputeWithDigestsUnsafe(
-		"get-toplevel-symbols", [itemD], getToplevelSymbols0)
+	return unwrapQCE(qc.getOrComputeWithDigestsUnsafe(
+		"get-toplevel-symbols", [itemD], getToplevelSymbols0))
 }
 
 export function getToplevelSymbol(qc: QueryCache, itemD: Digest<Toplevel>
@@ -318,7 +318,9 @@ export function getModuleExportedSymbols(
 	packageNameToPath: ObjectMap<string>,
 	pathToFileDigest: ObjectMap<Digest<OsFile>>
 ): string[] {
-	return qc.getOrCompute("get-module-exported-symbols", [modulePath,moduleFileDs, packageNameToPath, pathToFileDigest], getModuleExportedSymbols0)
+	return unwrapQCE(qc.getOrCompute("get-module-exported-symbols",
+		[modulePath,moduleFileDs, packageNameToPath, pathToFileDigest],
+		getModuleExportedSymbols0))
 }
 
 // === Welcome to the JIT zone ===
@@ -427,8 +429,9 @@ function getItemUnboundFixtures0(qc: QueryCache,
 function getItemUnboundFixtures(qc: QueryCache,
 		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
 ): ObjectMap<UnboundFixture> {
-	return qc.getOrComputeWithDigestsUnsafe(
-		"get-unbound-fixtures", [symbolToItemDigestD, itemD], getItemUnboundFixtures0)
+	return unwrapQCE(qc.getOrComputeWithDigestsUnsafe(
+		"get-unbound-fixtures", [symbolToItemDigestD, itemD],
+		getItemUnboundFixtures0))
 }
 
 function getSymbolUnboundFixture(qc: QueryCache,
@@ -530,6 +533,6 @@ function normalize0(qc: QueryCache,
 export function normalize(qc: QueryCache,
 	symbolToItemDigestD: Digest<SymbolToItemDigest>, tyExprD: Digest<Toplevel>
 ): any {
-	return qc.getOrComputeWithDigestsUnsafe(
-		"normalize", [symbolToItemDigestD, tyExprD], normalize0)
+	return unwrapQCE(qc.getOrComputeWithDigestsUnsafe(
+		"normalize", [symbolToItemDigestD, tyExprD], normalize0))
 }

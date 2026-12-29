@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 
 import { fail } from 'node:assert/strict'
 import type { OsFile } from './compile.ts'
-import { mapEntries, mapGet, mapInsertIfNotPresentP, mapNew, mapSize, todo, type ObjectMap } from './util.ts'
+import { assertDeepNotEq, filterMap, joinS, Lazy, map, mapEntries, mapGet, mapInsertIfNotPresentP, mapNew, mapRemove, mapSize, mapValues, todo, toString, unexpectedMatch, type ObjectMap } from './util.ts'
 
 export type BinaryString = string
 // todo: newtype
@@ -64,6 +64,14 @@ export function digest(o: any, sort?: string): BinaryString {
 	// very very good uniformity
 }
 
+// Sometimes in QueryCache we will want to compare JS objects for equality.
+// Deeply comparing JS objects for equality is in places different from
+// comparing their digests. And digests are completely defined by their
+// serialized repr, so here goes.
+export function eq<A>(x: A, y: A): boolean {
+	return JSON.stringify(x) === JSON.stringify(y)
+}
+
 // My Bun output for `require('crypto').getHashes().join(", ")`:
 // md4, md5, ripemd160, sha1, sha224, sha256, sha384, sha512, sha512-224,
 // sha512-256, sha3-224, sha3-256, sha3-384, sha3-512
@@ -94,11 +102,67 @@ export function combineDigestsUnsafe(digests: Digest<any>[]): Digest<any> {
 	return bufferToBinaryString(buf)
 }
 
-type CacheEntry = { isException: boolean, value: any }
+enum CacheEntryTag {
+	InProgress,
+	Return,
+	Exception,
+}
+type CacheEntry =
+| { tag: CacheEntryTag.InProgress, args: any[], invocationId: number }
+| { tag: CacheEntryTag.Return, value: any }
+| { tag: CacheEntryTag.Exception, value: any }
 type CacheRow = {
 	reqCount: number,
 	hitCount: number,
 	map: ObjectMap<CacheEntry>,
+}
+export class QueryCycleError extends Error {
+	// `QueryCache::cache` better not be mutated or lazy `cyclePath` will turn
+	// out wrong.
+	constructor(
+			public offenderQuery: string,
+			public offenderArgs: any [],
+			public cyclePath: Lazy<QueryTraceEntry[]>,
+			private messageT?: (_: string) => string,
+			options?: ErrorOptions) {
+		super(undefined, options)
+		let message1 = `Infinite recursion detected in query execution`
+		if (messageT)
+			message1 = messageT(message1)
+		this.message = message1
+	}
+
+	fillMessage(): void {
+		let trace = joinS(map(this.cyclePath.get(), e =>
+			`${e.queryName}(${toString(e.args)})`), " -> ")
+		let message = `Infinite recursion detected in query execution: ${trace}`
+		if (this.messageT !== undefined)
+			message = this.messageT(message)
+		this.message = message
+	}
+}
+type QueryTraceEntry = {
+	queryName: string,
+	args: any[],
+	invocationId: number,
+}
+
+function unwrapEntry(entry: CacheEntry): any {
+	switch (entry.tag) {
+		case CacheEntryTag.Return:
+			return entry.value
+		case CacheEntryTag.Exception:
+			throw entry.value
+		case CacheEntryTag.InProgress:
+			// Unreachable: the hit path throws on InProgress, the miss path always
+			// settles before returning. If this fires, the state machine is broken.
+			unexpectedMatch(entry)
+	}
+}
+
+export function unwrapQCE<A>(x: A | QueryCycleError): A {
+	if (x instanceof QueryCycleError) throw x
+	return x
 }
 
 // Query names and CAS sorts are pre-declared in constructor parameter.
@@ -118,7 +182,10 @@ export class QueryCache {
 	// Does not protect against a reentrant call with same args as an already
 	// active call.
 	// First key is queryName
+	// CacheRows are initialised once, but CacheEntries are replaced
+	// during execution.
 	private cache: ObjectMap<CacheRow> = mapNew()
+	private invocationCounter: number = 0
 
 	// Content-addressed storage. First key is some label, then Digest.
 	// Use this to get a pure reference to some bulky data you don't want to hash
@@ -141,11 +208,12 @@ export class QueryCache {
 	) {
 		for (let query of queryNames)
 			this.cache[query] = { reqCount: 0, hitCount: 0, map: mapNew() }
-		for (let casName of casNames) this.cas[casName] = mapNew()
+		for (let casName of casNames)
+			this.cas[casName] = mapNew()
 	}
 
 	getOrCompute<A, Ts extends any[]>(query: string, args: Ts,
-		f: (qc: QueryCache, ..._: Ts) => A): A {
+		f: (qc: QueryCache, ..._: Ts) => A): A | QueryCycleError {
 		return this.getOrComputeKnownDigest(query, args, digest(args), f)
 	}
 
@@ -153,15 +221,30 @@ export class QueryCache {
 	// SAFETY: all digests in `args` must be distinct. This is the case (modulo colisions) if they represent values of different sorts, e. g. digests
 	// returned by `casAdd` with different `sort` arguments.
 	getOrComputeWithDigestsUnsafe<A>(query: string, args: Digest<any>[],
-		f: (qc: QueryCache, ..._: Digest<any>[]) => A): A {
+		f: (qc: QueryCache, ..._: Digest<any>[]) => A): A | QueryCycleError {
 		return this.getOrComputeKnownDigest(
 			query, args, combineDigestsUnsafe(args), f)
 	}
 
 	// Care must be taken to ensure `argsD` really captures all dependencies
 	// of `args`.
-	getOrComputeKnownDigest<A, Ts extends any[]>(query: string, args: Ts, argsD: Digest<Ts>,
-		f: (qc: QueryCache, ..._: Ts) => A): A {
+	// `QueryCache`'s position as a pure function executor, inserting itself in
+	// control-flow around query execution allows it do detect infinite recursion
+	// and report it by raising a `QueryCycleError`. Whether a query completes
+	// with a QCE completion is dependent on the set of currently active queries.
+	// This ambient information is not conditioned on query's arguments (key),
+	// therefore a QCE completion is never cached.
+	// It is possible to catch and recover from a `QueryCycleError`, for example
+	// by diverting to a less recursive query that achieves the same goal. The
+	// same principle applies: To maintain cache consistency, a query execution
+	// query1(args...) must produce the same result regardless of whether it
+	// proceeded peacefully or encountered (and recovered from) a QCE.
+	getOrComputeKnownDigest<A, Ts extends any[]>(
+			query: string,
+			args: Ts,
+			argsD: Digest<Ts>,
+			f: (qc: QueryCache, ..._: Ts) => A
+	): A | QueryCycleError {
 		// todo: time some queries with and without caching to estimate hashing
 		// cost. like in
 		// https://github.com/XyraSinclair/memotuple/blob/main/DESIGN.md#5-smart-metering
@@ -172,32 +255,40 @@ export class QueryCache {
 		let key = argsD
 		row.reqCount++
 
-		let isException: boolean
-		let value: any
+		let hit: CacheEntry | undefined = map[key]
+		if (hit !== undefined) {
+			if (hit.tag === CacheEntryTag.InProgress)
+				return new QueryCycleError(query, args,
+					new Lazy(() => this.getCyclicPath(query, args)))
 
-		let entry = map[key]
-		if (entry !== undefined) {
 			// On cache hit
 
 			row.hitCount++
-			value = entry.value
-			isException = entry.isException
 			// write(`cache hit: ${query} ${binaryStringToSummary(key)}`)
-		} else {
-			try {
-				value = f(this, ...args)
-				isException = false
-			} catch (e) {
-				value = e
-				isException = true
-			}
-			map[key] = { isException, value }
+			return unwrapEntry(hit)
 		}
 
-		if (isException)
-			throw value
-		else
-			return value
+		map[key] = {
+			tag: CacheEntryTag.InProgress,
+			args,
+			invocationId: this.invocationCounter++
+		}
+		let entry: CacheEntry
+		try {
+			entry =
+				{ tag: CacheEntryTag.Return, value: f(this, ...args) }
+		} catch (e) {
+			// Do not cache QueryCycleError as it is not a pure function of key,
+			// clean up entry
+			if (e instanceof QueryCycleError) {
+				mapRemove(map, key)
+				throw e
+			}
+			entry =
+				{ tag: CacheEntryTag.Exception, value: e }
+		}
+		map[key] = entry
+		return unwrapEntry(entry)
 	}
 
 	casAdd<A>(sort: string, x: A, label?: string): Digest<A> {
@@ -221,6 +312,31 @@ export class QueryCache {
 
 	private gc(): void {
 		todo()
+	}
+
+	// Slow. Returns list of currently active queries in order of invocation,
+	// obtained by traversing the cache in search of InProgress entries.
+	private getQueryTrace(): QueryTraceEntry[] {
+		let a = mapEntries(this.cache).flatMap(([queryName, row]) =>
+			filterMap(mapValues(row.map), x => x.tag === CacheEntryTag.InProgress
+			? { queryName, args: x.args, invocationId: x.invocationId }
+			: null).toArray()
+		)
+		return a.sort((x, y) => x.invocationId - y.invocationId)
+	}
+
+	// The assumption is that there is already an
+	// active query `offenderQuery` with `offenderArgs`. Return all active
+	// queries (with arguments) in its call graph.
+	private getCyclicPath(offenderQuery: string, offenderArgs: any[]
+	): QueryTraceEntry[] {
+		let trace = this.getQueryTrace()
+		let ix = trace.findLastIndex(e =>
+			e.queryName === offenderQuery && eq(e.args, offenderArgs))
+		assertDeepNotEq(ix, -1)
+		trace.push(
+			{ queryName: offenderQuery, args: offenderArgs, invocationId: -1 })
+		return trace.slice(ix)
 	}
 
 	statistics(): string {

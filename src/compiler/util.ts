@@ -1,4 +1,4 @@
-import { deepStrictEqual, fail, notStrictEqual, ok, strictEqual } from 'node:assert/strict'
+import { deepStrictEqual, fail, notDeepStrictEqual, notStrictEqual, ok, strictEqual } from 'node:assert/strict'
 
 export function noop(): void { }
 export function identity<A>(x: A): A { return x }
@@ -24,6 +24,14 @@ function assertDeepEq0<A>(
 export const assertDeepEq:
 	<A>(actual: unknown, expected: A, message?: string | Error) => A =
 	ASSERTIONS ? assertDeepEq0 : any
+
+function assertDeepNotEq0<A>(
+		x: unknown, y: A, message?: string | Error): void {
+	notDeepStrictEqual(x, y, message)
+}
+export const assertDeepNotEq:
+	<A>(x: unknown, y: A, message?: string | Error) => void =
+	ASSERTIONS ? assertDeepNotEq0 : any
 
 function assertDefined0<A>(
 		x: A | undefined, message: string | Error = "unexpected undefined"): A {
@@ -509,6 +517,18 @@ export class LateInit<T> {
 
 	setIfUnsetThen(value: ()=>T): void {
 		this.value ??= value()
+	}
+}
+
+export class Lazy<A> {
+	x: A | null = null
+	constructor(private xP: () => A) { }
+
+	get(): A {
+		let x = this.x
+		if (x !== null)
+			return x
+		return this.x = this.xP()
 	}
 }
 

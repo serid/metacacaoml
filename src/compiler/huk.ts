@@ -2,7 +2,7 @@ import { any, assert, assertDeepEq, assertDefined, assertNonNull, Dexterity, exc
 
 import { fail } from 'node:assert/strict'
 import { CompileError, getToplevelSymbol, getToplevelSymbols, normalize, type SymbolToItemDigest } from './compile.ts'
-import type { Digest, QueryCache } from './query-cache.ts'
+import { QueryCycleError, unwrapQCE, type Digest, type QueryCache } from './query-cache.ts'
 import { InstrTag, mkSpan, showExpr, ToplevelTag, type Constructor, type Instr, type Span, type Toplevel, type TypeExpr } from './syntax.ts'
 
 //! Implements typechecking using an algorithm from
@@ -837,11 +837,17 @@ function getItemNewGlobals0(qc: QueryCache,
 		.getItemNewGlobals()
 }
 
+function getItemNewGlobals1(qc: QueryCache,
+		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
+): NewGlobals | QueryCycleError {
+	return qc.getOrComputeWithDigestsUnsafe(
+		"get-item-new-globals", [symbolToItemDigestD, itemD], getItemNewGlobals0)
+}
+
 function getItemNewGlobals(qc: QueryCache,
 		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
 ): NewGlobals {
-	return qc.getOrComputeWithDigestsUnsafe(
-		"get-item-new-globals", [symbolToItemDigestD, itemD], getItemNewGlobals0)
+	return unwrapQCE(getItemNewGlobals1(qc, symbolToItemDigestD, itemD))
 }
 
 // pure, qc as a pure function executor
@@ -851,11 +857,17 @@ function tyck0(qc: QueryCache,
 	return new Huk(qc, symbolToItemDigestD, itemD).tyck()
 }
 
+export function tyck1(qc: QueryCache,
+		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
+): TyckResultN | QueryCycleError {
+	return qc.getOrComputeWithDigestsUnsafe(
+		"tyck", [symbolToItemDigestD, itemD], tyck0)
+}
+
 export function tyck(qc: QueryCache,
 		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
 ): TyckResultN {
-	return qc.getOrComputeWithDigestsUnsafe(
-		"tyck", [symbolToItemDigestD, itemD], tyck0)
+	return unwrapQCE(tyck1(qc, symbolToItemDigestD, itemD))
 }
 
 // export function getCertainDependencies0(qc: QueryCache, toplevel: Toplevel

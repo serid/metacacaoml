@@ -28,6 +28,7 @@
 				, "no-namespace"
 				, "no-fallthrough"
 				, "require-await"
+				, "constructor-super"
 				]
 		}
 	}
