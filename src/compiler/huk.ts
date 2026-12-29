@@ -228,61 +228,72 @@ private instantiate(vars: string[], ty: Type): Type {
 }
 
 private static instantiate0(varMap: ObjectMap<string>, ty: Type): Type {
-	switch (ty.tag) {
-	case "cons":
-		return {tag: "cons",
-			fullName: ty.fullName,
-			args: ty.args.map(this.instantiate0.bind(this, varMap))
+	let go = (ty: Type): Type => {
+		switch (ty.tag) {
+		case "cons":
+			return {
+				tag: "cons",
+				fullName: ty.fullName,
+				args: ty.args.map(go)
+			}
+		case "arrow":
+			return {
+				tag: "arrow",
+				domain: ty.domain.map(go),
+				codomain: go(ty.codomain)
+			}
+		case "use": {
+			let name = mapGetOrUndefined(varMap, ty.name)
+			if (name === undefined) return ty
+			return mkEUse(name)
 		}
-	case "arrow":
-		return {tag: "arrow",
-			domain: ty.domain.map(this.instantiate0.bind(this, varMap)),
-			codomain: this.instantiate0(varMap, ty.codomain)
+		case "any":
+		case "euse":
+			return ty
+		default:
+			nonExhaustiveMatch(ty satisfies never)
 		}
-	case "use": {
-		let name = mapGetOrUndefined(varMap, ty.name)
-		if (name === undefined) return ty
-		return mkEUse(name)
 	}
-	case "any":
-	case "euse":
-		return ty
-	default:
-		nonExhaustiveMatch(ty satisfies never)
-	}
+	return go(ty)
 }
 
 // bidir.pdf: [Г]A
 private substitute(ty: Type): Type {
 	//this.addTyping(`[${this.showCtx()}]${showType(ty)}`)
-	switch (ty.tag) {
-	case "any":
-	case "use":
-		return ty
-	case "euse": {
-		let ix = findUniqueIndex(this.ctx, x=>
-			x.tag === "esolve" && x.name === ty.name)
-		if (ix !== -1)
-			return this.substitute(any(this.ctx[ix]).solution)
+	let go = (ty: Type): Type => {
+		switch (ty.tag) {
+		case "any":
+		case "use":
+			return ty
+		case "euse": {
+			let ix = findUniqueIndex(this.ctx, x =>
+				x.tag === "esolve" && x.name === ty.name)
+			if (ix !== -1)
+				return go(any(this.ctx[ix]).solution)
 
-		// evar not solved, but is it even declared?
-		ix = findUniqueIndex(this.ctx, x => x.tag === "evar" && x.name === ty.name)
-		assert(ix !== -1, "evar not found") // invariant
-		return ty
-	}
-	case "cons":
-		return {tag: "cons",
-			fullName: ty.fullName,
-			args: ty.args.map(this.substitute.bind(this))
+			// evar not solved, but is it even declared?
+			ix = findUniqueIndex(this.ctx,
+				x => x.tag === "evar" && x.name === ty.name)
+			assert(ix !== -1, "evar not found") // invariant
+			return ty
 		}
-	case "arrow":
-		return {tag: "arrow",
-			domain: ty.domain.map(this.substitute.bind(this)),
-			codomain: this.substitute(ty.codomain)
+		case "cons":
+			return {
+				tag: "cons",
+				fullName: ty.fullName,
+				args: ty.args.map(go)
+			}
+		case "arrow":
+			return {
+				tag: "arrow",
+				domain: ty.domain.map(go),
+				codomain: go(ty.codomain)
+			}
+		default:
+			nonExhaustiveMatch(ty satisfies never)
 		}
-	default:
-		nonExhaustiveMatch(ty satisfies never)
 	}
+	return go(ty)
 }
 
 // Known as "InstantiateL/InstantiateR" in paper
