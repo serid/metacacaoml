@@ -157,13 +157,12 @@ Caused by:\n`)
 
 compile(): string {
 	try {
+		let firstEncounteredError: Error | null = null
 		let itemDs: Digest<Toplevel>[] = []
 
-		// todo: make typechecking and codegen pure and independent of processing
-		// order. In final target code concatenation order matters for let
-		// definitions because they execute top down.
+		// In final target code concatenation order matters for let definitions
+		// because they execute top down.
 		let fileDs = mapEntries(this.pathToFileDigest)
-		fileDs.sort((x, y) => x[0] < y[0] ? -1 : 1)
 		// todo: nested modules
 		for (let [_path, file] of fileDs) {
 			let [toplevels, _hereInfixExports] =
@@ -185,7 +184,13 @@ compile(): string {
 
 		// Typecheck all
 		for (let itemD of itemDs)
-			tyck(this.qc, symbolToItemDigestD, itemD)
+			try {
+				tyck(this.qc, symbolToItemDigestD, itemD)
+			} catch (e: any) {
+				firstEncounteredError ??= e
+				if (!(e instanceof CompileError)) throw e
+				this.reportError(e)
+			}
 
 		// Generate code for all
 		// Sort items so that item's runtime dependecies come before it in
@@ -214,6 +219,10 @@ compile(): string {
 		this.log(`${digestAlgorithm} hashing time:`, toFixed(digestTiming, 2), `ms`)
 		this.log(this.qc.statistics())
 		this.log(`cache + CAS serial bytecount:`, Buffer.from(this.qc.dump(), "utf-8").byteLength)
+		if (firstEncounteredError !== null) {
+			this.log(`First encountered error:`)
+			throw firstEncounteredError
+		}
 		return rootCodegen(cgss)
 	} catch (e) {
 		if (!(e instanceof CompileError)) throw e
