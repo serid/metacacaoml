@@ -485,8 +485,8 @@ private toplevel(): Toplevel {
 	let annots: Annotation[] = []
 	if (this.tryWord("@")) {
 		let name = this.assertIdent()
-		this.assertWord('(')
-		let text = this.stringLiteral(')')
+		this.assertWord('("""')
+		let text = this.stringLiteral('""")')
 		annots.push({name, text})
 	}
 

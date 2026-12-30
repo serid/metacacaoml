@@ -91,7 +91,7 @@ constructor(
 				"assert-infix-import-acyclicity",
 				"get-toplevel-symbols",
 				"get-module-exported-symbols",
-				"get-item-new-globals",
+				"tyck-signature",
 				"get-unbound-fixtures",
 				"normalize",
 				"tyck",

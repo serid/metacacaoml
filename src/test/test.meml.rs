@@ -1,7 +1,24 @@
 open infix test:std.meml.rs
 
-fun foo(): String = ""
-@Fails(error: `A` is not a subtype of `B`)
+# Ok: mutual recursion
+fun foo(): Iota = bar()
+fun bar(): Iota = foo()
+
+# Err: mutual recursion in signature
+@Fails("""Cyclical dependency detected while checking signature:
+tyck-signature("foo1") ->
+tyck("<type-expression>") ->
+tyck("bar1") ->
+tyck-signature("foo1")""")
+fun foo1(): bar1(Iota) = Iota/Iota()
+@Fails("""Cyclical dependency detected while checking signature:
+tyck-signature("foo1") ->
+tyck("<type-expression>") ->
+tyck("bar1") ->
+tyck-signature("foo1")""")
+fun bar1(): Iota = foo1()
+
+@Fails("""error: `A` is not a subtype of `B`""")
 fun f('A 'B x:A): B = x
 
 let -check-id: id(Int) = 1

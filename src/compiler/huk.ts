@@ -1,4 +1,4 @@
-import { any, assert, assertDeepEq, assertDefined, assertNonNull, Dexterity, exceptionCauses, filterMap, findUniqueIndex, first, flipHands, joinS, map, mapGet, mapGetOrUndefined, mapInsert, mapMake, mapNew, nonExhaustiveMatch, prettyPrint, range, setSet, unexpectedMatch, view, write, zip, type ObjectMap, type ObjectSet } from './util.ts'
+import { any, assert, assertDeepEq, assertDeepFlowEq, assertDefined, assertNonNull, Dexterity, exceptionCauses, filter, filterMap, findUniqueIndex, first, flipHands, joinS, map, mapGet, mapGetOrUndefined, mapInsert, mapMake, mapNew, nonExhaustiveMatch, prettyPrint, range, setSet, unexpectedMatch, view, write, zip, type ObjectMap, type ObjectSet } from './util.ts'
 
 import { fail } from 'node:assert/strict'
 import { CompileError, getToplevelSymbol, getToplevelSymbols, normalize, type SymbolToItemDigest } from './compile.ts'
@@ -475,10 +475,43 @@ private getGlobalAndInstantiate(symbol: string, msg: string): Type {
 	if (dependencyItemDigest === undefined)
 		fail(msg)
 
-	let newGlobals = getItemNewGlobals(
+	let tyckResultOrQCE = tyck1(
 		this.qc, this.symbolToItemDigestD, dependencyItemDigest)
+
+	// If an item is already being typechecked, just get its signature.
+	// CACHE COHERENCE: Though QCE is ambient information not contained in query
+	// key, deflecting from "tyck" query to "tyck-signature" is safe as latter
+	// produces the same signature, as "tyck", while well-typedness of item
+	// referred to by `symbol` will be proven by the "tyck" query that is already
+	// executing.
+	let newGlobals = tyckResultOrQCE instanceof QueryCycleError
+		? this.getGlobalAndInstantiateSignature(dependencyItemDigest)
+		: tyckResultOrQCE.newGlobals
+
 	let gb = mapGet(newGlobals, symbol)
 	return this.instantiate(gb.gs, gb.ty)
+}
+
+// Only used in `getGlobalAndInstantiate`.
+private getGlobalAndInstantiateSignature(
+	dependencyItemDigest: Digest<Toplevel>): NewGlobals {
+	// If item's signature is already being reduced, report error.
+	// CACHE COHERENCE: Actually I think caching QCE is always safe. Something along the lines of: you can't write a pure function that changes its divergence behavior (looping or peacefully returning) without changing function code or query key.
+	let newGlobalsOrQCE = tyckSignature1(
+		this.qc, this.symbolToItemDigestD, dependencyItemDigest)
+	if (!(newGlobalsOrQCE instanceof QueryCycleError))
+		return newGlobalsOrQCE
+
+	// todo: better UI? show full item symbol
+	let trace = filter(newGlobalsOrQCE.cyclePath.get(),
+		e => e.queryName === "tyck" || e.queryName === "tyck-signature")
+		.map(e => {
+			let args = (this.qc.casGet("item", e.args[1]) as any).name
+			return `${e.queryName}("${args ?? "<type-expression>"}")`
+		})
+	let message = joinS(trace, " ->\n")
+	throw new CompileError(this.mkSpan(), undefined,
+		`Cyclical dependency detected while checking signature:\n${message}`)
 }
 
 // Shared algorithm body for lambda checking and synthesis
@@ -670,10 +703,9 @@ private check(ty: Type): void {
 	}
 }
 
-// this assumes function body is well-typed with respect to signature
-// todo: actually typecheck function but avoid a query loop on recursive
-// functions
-getItemNewGlobals(): NewGlobals {
+// Reduce and return function signature without checking if function body
+// typechecks against signature.
+tyckSignature(): NewGlobals {
 	let item = this.item
 	switch (item.tag) { // oxlint-disable-line
 	case ToplevelTag.fun: {
@@ -697,14 +729,14 @@ getItemNewGlobals(): NewGlobals {
 		}})
 	}
 	default:
-		return this.tyck_()
+		unexpectedMatch(item)
 	}
 }
 
 // returns global symbols defined by this item
 // or `null` when typechecking expectedly @Fails
 // exception when encounters a type error and there are no @Fails annotations
-// are present
+// present
 private tyck_(): NewGlobals {
 	try {
 	let item = this.item
@@ -771,21 +803,25 @@ private tyck_(): NewGlobals {
 		}})
 	}
 	case ToplevelTag.fun: {
-		// normalize the function type
-		// todo: avoid recomputing normal forms and ctx, instead pull them from
-		// `getItemNewGlobals`
-		let normalParams = []
+		assert(item.annots.length <= 1)
+
+		// Get signature types
+		let newGlobals =
+			tyckSignature(this.qc, this.symbolToItemDigestD, this.itemD)
+		let signature = mapGet(newGlobals, getToplevelSymbol(this.qc, this.itemD))
+		.ty
+		assertDeepFlowEq(signature.tag, "arrow")
+		let { domain, codomain } = signature;
+
+		// add generic parameters to ctx
 		for (let name of item.gs)
 			this.ctx.push({tag: "uni", name})
-		for (let {name, type} of item.bs) {
-			let ty = this.normalize(type)
-			normalParams.push(ty)
+
+		for (let [{name, type:_}, ty] of zip(item.bs, domain))
 			this.ctx.push({tag: "var", name, ty})
-		}
-		let codomain = this.normalize(item.retT)
 
 		this.check(codomain)
-		return getItemNewGlobals(this.qc, this.symbolToItemDigestD, this.itemD)
+		return newGlobals
 	}
 
 	// When checking a type annotation
@@ -850,24 +886,24 @@ export function tyckUi(
 	}
 }
 
-function getItemNewGlobals0(qc: QueryCache,
+function tyckSignature0(qc: QueryCache,
 		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
 ): NewGlobals {
 	return new Huk(qc, symbolToItemDigestD, itemD)
-		.getItemNewGlobals()
+		.tyckSignature()
 }
 
-function getItemNewGlobals1(qc: QueryCache,
+function tyckSignature1(qc: QueryCache,
 		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
 ): NewGlobals | QueryCycleError {
 	return qc.getOrComputeWithDigestsUnsafe(
-		"get-item-new-globals", [symbolToItemDigestD, itemD], getItemNewGlobals0)
+		"tyck-signature", [symbolToItemDigestD, itemD], tyckSignature0)
 }
 
-function getItemNewGlobals(qc: QueryCache,
+function tyckSignature(qc: QueryCache,
 		symbolToItemDigestD: Digest<SymbolToItemDigest>, itemD: Digest<Toplevel>
 ): NewGlobals {
-	return unwrapQCE(getItemNewGlobals1(qc, symbolToItemDigestD, itemD))
+	return unwrapQCE(tyckSignature1(qc, symbolToItemDigestD, itemD))
 }
 
 // pure, qc as a pure function executor

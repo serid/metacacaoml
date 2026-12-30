@@ -25,6 +25,16 @@ export const assertDeepEq:
 	<A>(actual: unknown, expected: A, message?: string | Error) => A =
 	ASSERTIONS ? assertDeepEq0 : any
 
+function assertDeepEqFlow0<A>(
+		actual: unknown, expected: A, message?: string | Error
+): asserts actual is A {
+	deepStrictEqual(actual, expected, message)
+}
+export const assertDeepFlowEq:
+	<A>(actual: unknown, expected: A, message?: string | Error
+) => asserts actual is A =
+	ASSERTIONS ? assertDeepEqFlow0 : noop
+
 function assertDeepNotEq0<A>(
 		x: unknown, y: A, message?: string | Error): void {
 	notDeepStrictEqual(x, y, message)
