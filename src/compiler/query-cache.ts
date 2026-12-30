@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 
 import { fail } from 'node:assert/strict'
 import type { OsFile } from './compile.ts'
-import { assertDeepNotEq, filterMap, joinS, Lazy, map, mapEntries, mapGet, mapInsertIfNotPresentP, mapNew, mapRemove, mapSize, mapValues, todo, toString, unexpectedMatch, type ObjectMap } from './util.ts'
+import { assertDeepNotEq, filterMap, joinS, Lazy, map, mapEntries, mapGet, mapGetOrUndefined, mapInsert, mapInsertIfNotPresentP, mapNew, mapRemove, mapSet, mapSize, mapValues, todo, toString, unexpectedMatch, type ObjectMap } from './util.ts'
 
 export type BinaryString = string
 // todo: newtype
@@ -207,9 +207,9 @@ export class QueryCache {
 		casNames: string[],
 	) {
 		for (let query of queryNames)
-			this.cache[query] = { reqCount: 0, hitCount: 0, map: mapNew() }
+			mapInsert(this.cache, query, { reqCount: 0, hitCount: 0, map: mapNew() })
 		for (let casName of casNames)
-			this.cas[casName] = mapNew()
+			mapInsert(this.cas, casName, mapNew())
 	}
 
 	getOrCompute<A, Ts extends any[]>(query: string, args: Ts,
@@ -255,7 +255,7 @@ export class QueryCache {
 		let key = argsD
 		row.reqCount++
 
-		let hit: CacheEntry | undefined = map[key]
+		let hit: CacheEntry | undefined = mapGetOrUndefined(map, key)
 		if (hit !== undefined) {
 			if (hit.tag === CacheEntryTag.InProgress)
 				return new QueryCycleError(query, args,
@@ -268,11 +268,11 @@ export class QueryCache {
 			return unwrapEntry(hit)
 		}
 
-		map[key] = {
+		mapSet(map, key, {
 			tag: CacheEntryTag.InProgress,
 			args,
 			invocationId: this.invocationCounter++
-		}
+		})
 		let entry: CacheEntry
 		try {
 			entry =
@@ -287,7 +287,7 @@ export class QueryCache {
 			entry =
 				{ tag: CacheEntryTag.Exception, value: e }
 		}
-		map[key] = entry
+		mapSet(map, key, entry)
 		return unwrapEntry(entry)
 	}
 

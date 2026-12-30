@@ -221,18 +221,18 @@ private instantiate(vars: string[], ty: Type): Type {
 	this.enterTyping(`|- inst(${prettyPrint(vars)}, ${showType(ty)})`)
 
 	// generate fresh evar names
-	let mapp = mapNew<string>()
+	let uniVars = mapNew<string>()
 	let inventions = this.inventEVarsFromHints(vars)
 	for (let [uniName, evar] of zip(vars, inventions))
-		mapp[uniName] = evar
+		mapInsert(uniVars, uniName, evar)
 	this.ctx.push(...inventions.map(mkEVar)/*.reverse()*/)
 
-	let ty1 = Huk.instantiate0(mapp, ty)
+	let ty1 = Huk.instantiate0(uniVars, ty)
 	this.exitTyping(`-| inst(${prettyPrint(vars)}, ${showType(ty)}) -> ${showType(ty1)}`)
 	return ty1
 }
 
-private static instantiate0(varMap: ObjectMap<string>, ty: Type): Type {
+private static instantiate0(uniVars: ObjectMap<string>, ty: Type): Type {
 	let go = (ty: Type): Type => {
 		switch (ty.tag) {
 		case "cons":
@@ -248,7 +248,7 @@ private static instantiate0(varMap: ObjectMap<string>, ty: Type): Type {
 				codomain: go(ty.codomain)
 			}
 		case "use": {
-			let name = mapGetOrUndefined(varMap, ty.name)
+			let name = mapGetOrUndefined(uniVars, ty.name)
 			if (name === undefined) return ty
 			return mkEUse(name)
 		}
